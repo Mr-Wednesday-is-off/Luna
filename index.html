@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Luna — Lunar Atlas Lab</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#000000">
+<meta name="description" content="An interactive Moon lab built on real NASA data.">
+<link rel="icon" href="icons/favicon-48.png" sizes="48x48">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Luna">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, exact, curious — a mission atlas, not a game
+   IDEA: an LRO survey plate: the real-data globe is the plate, labels are survey annotations
+   PICTURE: the Moon, built from LRO imagery and LOLA laser altimetry, fills the screen on black
+   COLOUR and TYPE: black sky, regolith greys, Earth-blue accent; Jost (Futura lineage, like the Apollo plaques)
+   LAYOUT: full-bleed globe; title top-left; search top-right; control dock bottom-left; info sheet right (bottom sheet on phones) */
+:root{color-scheme:dark;--bg:#000;--ink:#ebe8e2;--mute:#a19e98;--dim:#6f6c67;--line:rgba(255,255,255,.12);--panel:rgba(12,13,16,.86);--panel2:rgba(255,255,255,.05);--acc:#5aa9e6;--acc2:#9fd0ff;--crash:#e58a6a;--r:14px}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.5 Jost,"Futura","Century Gothic",system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+canvas#gl.drag{cursor:grabbing}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+.glass{background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:var(--r)}
+#top{position:fixed;top:max(12px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));display:flex;gap:12px;align-items:flex-start;justify-content:space-between;pointer-events:none;z-index:5}
+#top>*{pointer-events:auto}
+#brand{padding:10px 14px}
+#lgroup{display:flex;gap:8px;align-items:flex-start}
+.chapters{height:44px;padding:3px;border-radius:12px;background:var(--panel);backdrop-filter:blur(14px);border:1px solid var(--line)}
+.chapters button{padding:0 14px;min-height:36px;font-size:15px;font-weight:500}
+#brand h1{margin:0;font-size:22px;line-height:1.05;font-weight:600;letter-spacing:.02em}
+#brand p{margin:2px 0 0;color:var(--mute);font-size:13px}
+#tools{display:flex;gap:8px;align-items:flex-start}
+#searchWrap{position:relative;width:min(300px,52vw)}
+#search{width:100%;height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(14px);font-size:16px}
+#search::placeholder{color:var(--dim)}
+#results{position:absolute;top:50px;left:0;right:0;max-height:50vh;overflow:auto;padding:6px;display:none}
+#results.show{display:block}
+#results button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;background:none;border:0;padding:9px 10px;border-radius:9px;min-height:40px}
+#results button:hover,#results button.hi{background:var(--panel2)}
+#results small{color:var(--mute);white-space:nowrap}
+.iconbtn{height:44px;min-width:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(14px)}
+.iconbtn:hover{border-color:rgba(255,255,255,.3)}
+/* dock */
+#dock,#odock,#idock{position:fixed;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));width:360px;max-height:calc(100vh - 120px);display:flex;flex-direction:column;z-index:4}
+#tabs,#otabs,#itabs{display:flex;gap:4px;padding:6px;border-bottom:1px solid var(--line)}
+#tabs button,#otabs button,#itabs button{flex:1;min-height:40px;border:0;background:none;border-radius:9px;color:var(--mute);font-weight:500}
+#tabs button[aria-selected=true],#otabs button[aria-selected=true],#itabs button[aria-selected=true]{background:var(--panel2);color:var(--ink)}
+#dockToggle,#odockToggle,#idockToggle{display:none}
+#ihud{position:fixed;right:max(14px,env(safe-area-inset-right));top:68px;padding:8px 12px;font-size:13px;line-height:1.4;z-index:3;font-variant-numeric:tabular-nums;pointer-events:none;max-width:min(360px,60vw)}
+#ihud b{font-weight:500;font-size:15px}#ihud span{color:var(--mute)}
+.pane{padding:12px 14px 14px;overflow:auto;display:none}
+.pane.on{display:block}
+.row{margin:0 0 14px}
+.row:last-child{margin-bottom:0}
+.lab{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--mute);margin-bottom:6px}
+.lab b{color:var(--ink);font-weight:500}
+.seg{display:flex;gap:4px;padding:3px;border-radius:11px;background:var(--panel2)}
+.seg button{flex:1;min-height:38px;border:0;border-radius:8px;background:none;color:var(--mute);font-size:14px;padding:0 6px}
+.seg button[aria-pressed=true]{background:rgba(90,169,230,.22);color:var(--ink)}
+input[type=range]{width:100%;height:30px;accent-color:var(--acc);margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:flex;align-items:center;gap:7px;min-height:38px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--mute);font-size:14px}
+.chip[aria-pressed=true]{color:var(--ink);border-color:rgba(159,208,255,.55);background:rgba(90,169,230,.14)}
+.chip i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.note{font-size:13px;color:var(--mute);line-height:1.45;margin:6px 0 0}
+.readout{display:grid;grid-template-columns:minmax(8.5em,1fr) auto;gap:2px 10px;font-size:14px;padding:10px 12px;border-radius:10px;background:var(--panel2)}
+.readout span:nth-child(even){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+#iScore .readout span:nth-child(even){text-align:left;white-space:normal}#iChal .chal{border:1px solid rgba(232,145,58,.5);background:rgba(232,145,58,.08);border-radius:12px;padding:10px 12px;margin:0 0 14px}#iChal .readout span:nth-child(even),.chcard .readout span:nth-child(even){text-align:left;white-space:normal}.chcard{border-bottom:1px solid var(--line);padding-bottom:12px}#iEns .readout span:nth-child(even),#iRO span:nth-child(even){white-space:normal}
+.btnrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.btn{min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font-size:14px;padding:4px 10px}
+.btn:hover{border-color:rgba(255,255,255,.3)}
+.btn.pri{background:rgba(90,169,230,.25);border-color:rgba(159,208,255,.45)}
+/* info sheet */
+#info{position:fixed;right:max(14px,env(safe-area-inset-right));top:84px;width:380px;max-height:calc(100vh - 220px);overflow:auto;padding:18px 18px 16px;display:none;z-index:6}
+#info.show{display:block}
+#info h2{margin:0 34px 2px 0;font-size:26px;line-height:1.08;font-weight:600;text-wrap:balance}
+#info .en{color:var(--mute);margin:0 0 10px}
+#info .close{position:absolute;top:10px;right:10px;width:40px;height:40px;border-radius:10px;border:0;background:var(--panel2);font-size:20px;line-height:1}
+.facts{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.facts span{font-size:13px;padding:4px 9px;border-radius:999px;background:var(--panel2);color:var(--ink);white-space:nowrap}
+#info p{margin:0 0 12px}
+#info h3{font-size:13px;font-weight:600;color:var(--mute);margin:16px 0 6px;letter-spacing:.02em}
+#info ul{margin:0 0 10px;padding-left:18px}
+#info li{margin:0 0 4px}
+#info a{color:var(--acc2)}
+#info .actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+#info table{width:100%;border-collapse:collapse;font-size:14px;margin:0 0 10px}
+#info td{padding:5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+#info td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+details{border-top:1px solid var(--line);padding:8px 0}
+details summary{cursor:pointer;font-weight:500;min-height:32px;display:flex;align-items:center}
+details[open] summary{margin-bottom:6px}
+/* ratio chart */
+.ratio{display:grid;grid-template-columns:7.5em 1fr;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.ratio .pair{display:flex;align-items:center;gap:8px;height:64px}
+.ratio .host{width:60px;height:60px;border-radius:50%;flex:none;background:radial-gradient(circle at 35% 35%,#6c8fb0,#24384e)}
+.ratio .moon{border-radius:50%;flex:none;background:radial-gradient(circle at 35% 35%,#e8e4dc,#7d7a74)}
+.ratio .nm{font-size:13px;line-height:1.25}
+.ratio .nm small{color:var(--mute);display:block}
+.ratio.me .nm{color:var(--acc2)}
+/* hud */
+#hud{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));display:flex;gap:8px;align-items:flex-end;z-index:3}
+#coords{padding:8px 12px;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums;line-height:1.4;max-width:300px}
+#coords b{color:var(--ink);font-weight:500}
+#navbtns{display:flex;flex-direction:column;gap:6px;padding:6px;align-items:center}
+#navbtns button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font-size:13px}
+#compass svg{display:block;margin:auto}
+#tiltWrap{display:none;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--mute)}
+#tiltWrap.show{display:flex}
+#tilt{writing-mode:vertical-lr;direction:rtl;width:30px;height:110px}
+/* labels */
+#labels{position:fixed;inset:0;pointer-events:none;z-index:2;overflow:hidden}
+.lb{position:absolute;left:0;top:0;transform:translate(-9999px,0);white-space:nowrap;font-size:12.5px;color:#f3f1ec;text-shadow:0 0 3px #000,0 0 6px #000,0 1px 2px #000;pointer-events:none;display:flex;align-items:center;gap:5px;padding:4px 2px}
+.lb .d{width:7px;height:7px;border-radius:50%;border:1.5px solid #f3f1ec;flex:none;box-shadow:0 0 3px #000}
+.lb.mare{font-style:italic;font-size:13.5px;color:#d9d6cf}
+.lb.mare .d,.lb.basin .d{display:none}
+.lb.basin{font-size:13.5px;letter-spacing:.04em;color:#d9d6cf}
+.lb.site .d{border-radius:2px;transform:rotate(45deg);background:#fff;border-color:#fff;width:7px;height:7px}
+.lb.crewed .d{background:var(--acc);border-color:var(--acc2);width:9px;height:9px}
+.lb.crewed{color:var(--acc2);font-weight:500}
+.lb.impact .d{background:none;border-color:var(--crash);border-radius:50%}
+.lb.notext span{display:none}
+.lb.sel{color:var(--acc2)}
+.lb.night{opacity:.5}
+#cmpLabels{position:fixed;inset:0;pointer-events:none;z-index:2;display:none}#cmpLabels.show{display:block}
+.lb.cmpl{pointer-events:none;font-size:14px;transform:translate(-50%,0)}
+#scaleNote{position:fixed;left:50%;top:33%;transform:translate(-50%,-50%);max-width:min(520px,80vw);pointer-events:none;text-align:center;z-index:2;display:none;color:var(--ink);text-shadow:0 0 4px #000}
+#scaleNote.show{display:block}
+#scaleNote div{font-size:13px;color:var(--mute)}
+#loader{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#000;z-index:20;transition:opacity .6s}
+#loader.hide{opacity:0;pointer-events:none}
+#loader h1{margin:0;font-weight:500;font-size:28px;letter-spacing:.04em}
+#bar{width:min(320px,70vw);height:4px;border-radius:2px;background:#1c1d21;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+#loadmsg{color:var(--mute);font-size:14px;max-width:80vw;text-align:center}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:10px 16px;font-size:14px;z-index:9;display:none}
+#toast.show{display:block}
+.legend{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:6px 0 2px}
+.mleg{display:grid;grid-template-columns:1fr 1fr;gap:5px 10px;font-size:12.5px;margin-top:8px;color:var(--ink)}.mleg i,.minread i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-2px;border:1px solid rgba(255,255,255,.25)}
+.minread{display:flex;gap:10px;align-items:flex-start;margin:4px 0 8px}.minread i{flex:none;width:26px;height:26px;border-radius:6px;margin:2px 0 0}
+#segMode button{flex:1 1 auto;font-size:13.5px;padding:0 3px}#minLegend details{margin-top:8px;font-size:13px}#minLegend details p{margin:6px 0}
+.legend+div{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
+@media (max-width:760px){
+  #brand{display:none}
+  #searchWrap{width:min(220px,46vw)}
+  #dock,#odock,#idock{left:0;right:0;bottom:0;width:auto;border-radius:16px 16px 0 0;max-height:52vh;padding-bottom:env(safe-area-inset-bottom)}
+  #dock.min .pane,#odock.min .pane,#idock.min .pane{display:none!important}
+  #idock.short{max-height:40vh}
+  #ihud{top:62px;font-size:12px}#ihud b{font-size:14px}
+  #dockToggle,#odockToggle,#idockToggle{display:block;min-height:40px;border:0;background:none;color:var(--mute);font-size:13px}
+  #info{left:0;right:0;top:auto;bottom:0;width:auto;max-height:62vh;border-radius:16px 16px 0 0;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+  #hud{bottom:calc(var(--dockH,120px) + 10px)}
+  #coords{display:none}
+  body.infoOpen #hud{display:none}
+}
+@media (prefers-reduced-motion:reduce){#loader{transition:none}#bar i{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-label="Interactive 3D Moon. Drag to move, pinch or scroll to zoom, tap a feature for details."></canvas>
+<div id="labels"></div>
+<div id="scaleNote"></div>
+<div id="cmpLabels"><div class="lb cmpl" id="cmpMoon"><span>Moon · 3,475 km</span></div><div class="lb cmpl" id="cmpEarth"><span>Earth · 12,742 km</span></div></div>
+
+<header id="top">
+  <div id="lgroup"><div id="brand" class="glass"><h1>Luna</h1><p>Lunar atlas built from LRO imagery and LOLA laser altimetry</p></div>
+  <div class="seg chapters" id="chap" role="tablist" aria-label="Chapter"><button data-v="atlas" aria-pressed="true">Atlas</button><button data-v="orbit" aria-pressed="false">Orbit</button><button data-v="origin" aria-pressed="false">Origin</button></div></div>
+  <div id="tools">
+    <div id="searchWrap"><input id="search" type="search" placeholder="Find a crater, sea or landing…" autocomplete="off" aria-label="Search features and landing sites"><div id="results" class="glass" role="listbox"></div></div>
+    <button class="iconbtn" id="aboutBtn" aria-label="About the Moon">About</button>
+  </div>
+</header>
+
+<section id="dock" class="glass" aria-label="Controls">
+  <button id="dockToggle" aria-expanded="true">Hide controls</button>
+  <div id="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-pane="pView">View</button>
+    <button role="tab" aria-selected="false" data-pane="pLight">Sunlight</button>
+    <button role="tab" aria-selected="false" data-pane="pLayers">Labels</button>
+    <button role="tab" aria-selected="false" data-pane="pCompare">Compare</button>
+  </div>
+
+  <div class="pane on" id="pView">
+    <div class="row"><div class="lab">Tonight's Moon</div>
+      <div class="btnrow"><button class="btn pri" id="tonightBtn" style="grid-column:1/-1">Show the Moon as it is right now</button></div>
+      <div id="tnBox" style="display:none;margin-top:8px">
+        <p class="note" id="tnInfo" style="margin-top:0"></p>
+        <div class="seg" id="tnStep" style="margin-top:6px"><button data-tn="-1440">−1 day</button><button data-tn="-60">−1 h</button><button data-tn="0">Now</button><button data-tn="60">+1 h</button><button data-tn="1440">+1 day</button></div>
+        <div class="lab" style="margin-top:10px">Seen from</div>
+        <div style="display:flex;gap:6px"><select id="tnCity" aria-label="Observer location" style="flex:1;min-width:0;background:var(--glass2,#15171c);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px;font:inherit"></select><button class="btn" id="tnLoc" style="flex:none">My location</button></div>
+        <div class="seg" id="tnOrient" style="margin-top:8px"><button data-v="horizon" aria-pressed="true">As it looks from there</button><button data-v="sky" aria-pressed="false">Celestial north up</button></div>
+        <p class="note">Real phase, sunlight angle and libration (the slow rocking that shows us 59% of the Moon) for that moment, from the same lunar theory as the Orbit chapter. Accuracy is a fraction of a degree, and rise and set times are good to a few minutes. Drag the globe to explore; this button brings the real view back.</p>
+      </div></div>
+    <div class="row"><div class="lab">Map</div>
+      <div class="seg" id="segMode"><button aria-pressed="true" data-v="0">Real view</button><button aria-pressed="false" data-v="1">Rock map</button><button aria-pressed="false" data-v="3">Minerals</button><button aria-pressed="false" data-v="2">Topography</button></div>
+      <div id="modeNote" class="note">Real NASA imagery lit by a model of how lunar soil actually scatters sunlight.</div>
+      <div id="minLegend" style="display:none">
+        <div class="mleg"><span><i style="background:#55637c"></i>Titanium-rich lava</span><span><i style="background:#a17448"></i>Iron-rich, titanium-poor lava</span><span><i style="background:#cdb393"></i>Feldspar highlands</span><span><i style="background:#c5d5ef"></i>Fresh crater rays</span></div>
+        <div class="lab" style="margin-top:10px">Colour boost <b id="minKV">25×</b></div>
+        <input id="minK" type="range" min="1" max="40" step="1" value="25" aria-label="Colour boost">
+        <details><summary>What the colours mean</summary>
+          <p><b>The colours are real, just faint.</b> Some lava plains reflect a little more blue light than others, but the difference is far too small for your eye to notice. This view stretches it about 25 times. Slide the boost down to 1× to see it unstretched.</p>
+          <p><b>Blue = titanium.</b> The black mineral ilmenite (iron-titanium oxide) reflects blue and red about equally, while the rest of the soil reflects more red. The more ilmenite, the bluer the ground. Mare Tranquillitatis is the bluest big plain, and Apollo 11's rocks from there are about 10–12% titanium oxide.</p>
+          <p><b>Orange-brown = iron-rich lava with little titanium</b> (Serenitatis, eastern Imbrium). All the dark plains are iron-rich, roughly 15–20% iron oxide.</p>
+          <p><b>Ochre = highlands.</b> Ancient crust made mostly of feldspar, only about 5% iron oxide and very little titanium.</p>
+          <p><b>White-blue = young.</b> Solar wind and micrometeorites slowly darken and redden exposed rock ("space weathering"). Fresh rock from young impacts hasn't been weathered yet: Tycho (about 108 million years old) still sprays bright blue-white rays, while Copernicus (about 800 million) is fading.</p>
+          <p><b>What it can't tell you.</b> Iron is best measured in infrared, which this camera doesn't record. Here, orange-brown lava versus ochre highland is mostly dark versus bright. Dark orange patches can also be volcanic glass (fire-fountain ash), as on the Aristarchus Plateau.</p>
+          <p class="note">Data: NASA's colour map of the Moon, built from the Lunar Reconnaissance Orbiter Wide Angle Camera (red from the 643 nm band, blue mostly from 415 nm) and corrected to the same lighting everywhere. So this is the colour of the ground itself, not of one night's photo. NASA tuned that map to look natural rather than for measurement, so treat these colours as a guide, not a measurement. Tap anywhere for a reading.</p>
+        </details>
+      </div>
+      <div id="topoLegend" style="display:none"><div class="legend" id="legendBar"></div><div style="position:relative;height:16px"><span style="position:absolute;left:0">−9.2 km</span><span style="position:absolute;left:46%;transform:translateX(-50%)">0</span><span style="position:absolute;right:0">+10.8 km</span></div></div>
+    </div>
+    <div class="row"><div class="lab">Vertical exaggeration <b id="exagV">1× (true)</b></div><input id="exag" type="range" min="1" max="6" step="0.5" value="1" aria-label="Vertical exaggeration"></div>
+    <div class="row"><div class="lab">Go to</div>
+      <div class="btnrow"><button class="btn pri" data-go="tele" style="grid-column:1/-1">View from Earth (telescope)</button><button class="btn" data-go="near">Near side</button><button class="btn" data-go="far">Far side</button><button class="btn" data-go="north">North pole</button><button class="btn" data-go="south">South pole</button></div>
+    </div>
+    <div class="row"><div class="lab">Close-up detail</div>
+      <div class="chips"><button class="chip" id="tSynth" aria-pressed="false">Synthetic fine detail</button></div>
+      <p class="note">Off: only real data, which blurs below ~2 km. On: adds small craters with realistic sizes and shapes as you descend. They are <em>invented</em>, not real features.</p></div>
+    <div class="row"><div class="lab">Detail</div>
+      <div class="seg" id="segQ"><button aria-pressed="true" data-v="std">Standard</button><button aria-pressed="false" data-v="hd">High (8K)</button></div>
+      <div class="note" id="qNote">Standard: colour ≈ 2.7 km per pixel. High loads the 8K map (≈ 1.3 km/px, ~30 MB more).</div>
+    </div>
+  </div>
+
+  <div class="pane" id="pLight">
+    <div class="row"><div class="lab">Sun over longitude <b id="sunV">72°E</b></div><input id="sun" type="range" min="-180" max="180" step="1" value="72" aria-label="Sun position">
+      <div class="note" id="phaseName"></div></div>
+    <div class="row"><div class="btnrow">
+      <button class="btn" data-sun="0">Full Moon</button><button class="btn" data-sun="90">First quarter</button>
+      <button class="btn" data-sun="-90">Last quarter</button><button class="btn" data-sun="180">New Moon</button>
+      <button class="btn" id="headlight">Sun behind me</button><button class="btn" id="teleBtn">View from Earth</button>
+      <button class="btn pri" id="animDay" style="grid-column:1/-1">Play a lunar day</button></div></div>
+    <div class="row"><div class="readout" id="brightRO"></div>
+      <p class="note">The Moon reflects only about 12% of sunlight, about as much as old asphalt. It looks bright against black sky, and near full Moon the shadows between soil grains vanish (the <em>opposition surge</em>), so brightness shoots up far faster than the lit area grows.</p></div>
+    <div class="row"><div class="lab">Lighting model</div>
+      <div class="seg" id="segShade"><button aria-pressed="true" data-v="0">Lunar soil</button><button aria-pressed="false" data-v="1">Basic 3D</button></div>
+      <p class="note">Try it in View from Earth at full Moon. Switch to Basic 3D and the edges go dark. That limb darkening is why most CGI moons look fake. The real full Moon stays nearly as bright at its edge as its centre.</p></div>
+    <div class="row chips">
+      <button class="chip" id="tShadow" aria-pressed="true">Cast shadows</button>
+      <button class="chip" id="tAuto" aria-pressed="true">Auto exposure</button>
+      <button class="chip" id="tEarthshine" aria-pressed="false">Boost earthshine</button>
+      <button class="chip" id="tStars" aria-pressed="true">Stars</button>
+      <button class="chip" id="tNight" aria-pressed="false">Light up the night side</button>
+    </div>
+    <p class="note">Earthshine (sunlight bounced off Earth onto the Moon's night side) is thousands of times fainter than sunlight; the boost makes it visible. <b>Light up the night side</b> adds an artificial, slightly blue lamp so you can explore the unlit half. Real lunar night is black apart from earthshine. A camera set for the sunlit Moon wouldn't record stars.</p>
+  </div>
+
+  <div class="pane" id="pLayers">
+    <div class="row"><div class="lab">Show</div>
+      <div class="chips" id="layerChips">
+        <button class="chip" data-l="mare" aria-pressed="true">Seas (maria)</button>
+        <button class="chip" data-l="crater" aria-pressed="true">Craters &amp; basins</button>
+        <button class="chip" data-l="terrain" aria-pressed="true">Mountains, rilles, volcanoes</button>
+        <button class="chip" data-l="crewed" aria-pressed="true"><i style="background:var(--acc)"></i>Apollo landings</button>
+        <button class="chip" data-l="robotic" aria-pressed="true"><i style="background:#fff;border-radius:2px"></i>Robotic landers</button>
+        <button class="chip" data-l="impact" aria-pressed="true"><i style="border:1.5px solid var(--crash)"></i>Crashes &amp; impacts</button>
+        <button class="chip" data-l="grid" aria-pressed="false">Lat/long grid</button>
+      </div></div>
+    <p class="note">Tap any label for its story. Tap open ground for coordinates, elevation and what you're standing in. Labels appear as you zoom in.</p>
+    <div class="row"><div class="lab">All landing sites</div><div id="siteList" class="chips"></div></div>
+  </div>
+
+  <div class="pane" id="pCompare">
+    <div class="row"><div class="btnrow">
+      <button class="btn pri" data-cmp="side">Earth beside the Moon</button><button class="btn" data-cmp="dist">At true distance</button>
+      <button class="btn" data-cmp="off" style="grid-column:1/-1">Back to the Moon</button></div></div>
+    <div class="row"><div class="lab">Moon size relative to its planet</div><div id="ratios"></div>
+      <p class="note">Each planet is drawn the same size so you can compare how big its largest moon is next to it. Among the eight planets, our Moon is by far the largest relative to its host. Pluto's Charon is relatively bigger still, so the "unique in the solar system" claim needs the word <em>planets</em>.</p></div>
+  </div>
+</section>
+
+<aside id="info" class="glass" aria-live="polite"></aside>
+
+<div id="hud">
+  <div id="coords" class="glass"></div>
+  <div id="navbtns" class="glass">
+    <button id="compass" aria-label="Point north up"><svg width="22" height="22" viewBox="0 0 22 22"><g id="needle"><path d="M11 2 L14 11 L8 11 Z" fill="#e58a6a"/><path d="M11 20 L14 11 L8 11 Z" fill="#a19e98"/></g></svg></button>
+    <button id="zin" aria-label="Zoom in">+</button>
+    <button id="zout" aria-label="Zoom out">−</button>
+    <div id="tiltWrap"><input id="tilt" type="range" min="0" max="75" value="0" aria-label="Tilt view toward the horizon"><span>Tilt</span></div>
+  </div>
+</div>
+<div id="toast" class="glass"></div>
+<div id="loader"><h1>Luna</h1><div id="bar"><i></i></div><div id="loadmsg">Loading NASA lunar maps…</div></div>
+
+<script src="three.min.js"></script>
+<script>
+{
+const R_KM=1737.4, H_MIN=-9200, H_RANGE=20000, DEG=Math.PI/180;
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const fmtLat=v=>`${Math.abs(v).toFixed(2)}°${v>=0?'N':'S'}`, fmtLon=v=>`${Math.abs(v).toFixed(2)}°${v>=0?'E':'W'}`;
+const fmtKm=v=>v>=100?Math.round(v).toLocaleString()+' km':v>=10?v.toFixed(0)+' km':v>=1?v.toFixed(1)+' km':Math.round(v*1000)+' m';
+const toast=(m,t=2600)=>{const e=$('#toast');e.textContent=m;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),t)};
+function ll2v(lat,lon,r=1){lat*=DEG;lon*=DEG;return new THREE.Vector3(r*Math.cos(lat)*Math.cos(lon),r*Math.sin(lat),-r*Math.cos(lat)*Math.sin(lon))}
+function v2ll(v){const n=v.clone().normalize();return{lat:Math.asin(clamp(n.y,-1,1))/DEG,lon:Math.atan2(-n.z,n.x)/DEG}}
+
+/* ---------- state ---------- */
+const S={tele:false,mode:0,shade:0,exag:1,sun:72,headlight:false,anim:false,shadows:true,auto:true,earthshine:false,stars:true,grid:false,
+  layers:{mare:true,crater:true,terrain:true,crewed:true,robotic:true,impact:true},quality:'std',cmp:'off',sel:null,dirty:true};
+let FEATS=[],SITES=[],HGT=null;
+
+/* ---------- loading ---------- */
+const bar=$('#bar i'),msg=$('#loadmsg');
+async function fetchBytes(url,onp){const r=await fetch(url);if(!r.ok)throw new Error(url+' '+r.status);const tot=+r.headers.get('content-length')||0;
+  if(!r.body||!tot){const b=await r.arrayBuffer();onp(1,1);return b}
+  const rd=r.body.getReader();let got=0;const parts=[];for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;onp(got,tot)}
+  const out=new Uint8Array(got);let o=0;for(const p of parts){out.set(p,o);o+=p.length}return out.buffer}
+function texFrom(buf,type='image/jpeg'){return new Promise((res,rej)=>{const u=URL.createObjectURL(new Blob([buf],{type}));
+  new THREE.TextureLoader().load(u,t=>{URL.revokeObjectURL(u);res(t)},undefined,e=>{URL.revokeObjectURL(u);rej(e)})})}
+
+async function decodeHeights(buf){const bmp=await createImageBitmap(new Blob([buf],{type:'image/png'}),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
+  const cv=document.createElement('canvas');cv.width=bmp.width;cv.height=bmp.height;const cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(bmp,0,0);
+  const d=cx.getImageData(0,0,cv.width,cv.height).data,out=new Int16Array(cv.width*cv.height);for(let i=0;i<out.length;i++)out[i]=((d[i*4]<<8)|d[i*4+1])-32768;return out}
+/* ---------- three setup ---------- */
+const canvas=$('#gl');
+let renderer;
+try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})}catch(e){}
+if(!renderer||!renderer.capabilities.isWebGL2){msg.textContent='This lab needs WebGL 2, which this browser or device does not provide. Try a recent Chrome, Edge, Firefox or Safari.';bar.parentElement.style.display='none';throw new Error('no webgl2')}
+renderer.autoClear=false;
+const maxAniso=renderer.capabilities.getMaxAnisotropy();
+let dpr=Math.min(window.devicePixelRatio||1,1.75);
+renderer.setPixelRatio(dpr);
+const scene=new THREE.Scene(), bg=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(40,1,0.001,50), bgCam=new THREE.PerspectiveCamera(40,1,0.5,3000);
+
+const MOON_VS=`
+precision highp sampler2D;
+uniform sampler2D reliefMap; uniform float exag;
+varying vec2 vUv; varying vec3 vN; varying vec3 vW;
+void main(){
+  vUv=uv; vec3 p=normalize(position); vN=p;
+  float h=(texture2D(reliefMap,uv).b*${H_RANGE.toFixed(1)}+${H_MIN.toFixed(1)})/${(R_KM*1000).toFixed(1)}*exag;
+  vec4 w=modelMatrix*vec4(p*(1.0+h),1.0); vW=w.xyz;
+  gl_Position=projectionMatrix*viewMatrix*w;
+}`;
+const MOON_FS=`
+precision highp float; precision highp sampler2D;
+uniform sampler2D colorMap; uniform sampler2D reliefMap;
+uniform vec3 sunDir; uniform vec3 earthDir; uniform vec3 camPos;
+uniform float exposure, exag, viewMode, shadeMode, shadowsOn, earthshine, earthPhase, texW, gridOn, selR, synthOn, nightLight, minK;
+uniform vec3 selC; uniform vec2 colSize; uniform vec2 relSize;
+varying vec2 vUv; varying vec3 vN; varying vec3 vW;
+#define PI 3.141592653589793
+float decS(float b){float v=(b*255.0-127.5)/127.5;return sign(v)*v*v;}
+vec4 cubicW(float v){vec4 n=vec4(1.0,2.0,3.0,4.0)-v;vec4 s=n*n*n;float x=s.x,y=s.y-4.0*s.x,z=s.z-4.0*s.y+6.0*s.x;return vec4(x,y,z,6.0-x-y-z)*(1.0/6.0);}
+vec4 bicubic(sampler2D t,vec2 uv,vec2 size){
+  vec2 inv=1.0/size; uv=uv*size-0.5; vec2 f=fract(uv); uv-=f;
+  vec4 xc=cubicW(f.x),yc=cubicW(f.y); vec4 c=uv.xxyy+vec2(-0.5,1.5).xyxy;
+  vec4 s=vec4(xc.xz+xc.yw,yc.xz+yc.yw); vec4 o=(c+vec4(xc.yw,yc.yw)/s)*inv.xxyy;
+  vec4 s0=texture2D(t,o.xz),s1=texture2D(t,o.yz),s2=texture2D(t,o.xw),s3=texture2D(t,o.yw);
+  float sx=s.x/(s.x+s.y),sy=s.z/(s.z+s.w);
+  return mix(mix(s3,s2,sx),mix(s1,s0,sx),sy);
+}
+vec4 smoothTex(sampler2D t,vec2 uv,vec2 size){
+  float tpp=length(fwidth(uv*size)); vec4 a=texture2D(t,uv);
+  if(tpp>1.6) return a;
+  return mix(bicubic(t,uv,size),a,smoothstep(0.7,1.6,tpp));
+}
+vec3 hash33(vec3 p){p=fract(p*vec3(0.1031,0.1030,0.0973));p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yxx)*p.zyx);}
+// synthetic sub-resolution craters: returns surface-gradient (tangent) and albedo change
+vec3 craters(vec3 P,vec3 U,float cell,float w,inout float alb){
+  vec3 g=P/cell; vec3 i=floor(g); vec3 f=fract(g); vec3 b=i-step(f,vec3(0.5)); vec3 grad=vec3(0.0);
+  for(int z=0;z<2;z++)for(int y=0;y<2;y++)for(int x=0;x<2;x++){
+    vec3 c=b+vec3(float(x),float(y),float(z)); vec3 h=hash33(c+cell*1e3);
+    if(h.x>0.42) continue;
+    vec3 ctr=(c+0.2+0.6*hash33(c*1.7+3.1))*cell; float r=cell*(0.12+0.3*h.y*h.y);
+    vec3 d=P-ctr; vec3 dt=d-dot(d,U)*U; float dist=length(dt); float xr=dist/r;
+    if(xr>1.6||dist<1e-9) continue;
+    float fresh=h.z*h.z; float depth=r*0.38*mix(0.12,1.0,fresh); float rim=depth*0.22;
+    float dHdx= xr<1.0 ? 2.0*depth*xr : rim*exp(-pow((xr-1.0)/0.28,2.0))*(-2.0*(xr-1.0)/0.0784);
+    grad+=(dt/dist)*(dHdx/r);
+    alb+=w*0.22*fresh*fresh*fresh*(1.0-smoothstep(0.6,1.25,xr));
+  }
+  return grad*w;
+}
+float hAt(vec3 q,float lod){
+  float lon=atan(-q.z,q.x); float lat=asin(clamp(q.y,-1.0,1.0));
+  return (textureLod(reliefMap,vec2(lon/(2.0*PI)+0.5,lat/PI+0.5),lod).b*${H_RANGE.toFixed(1)}+${H_MIN.toFixed(1)})/${(R_KM*1000).toFixed(1)}*exag;
+}
+float hUV(vec2 uv,float lod){return (textureLod(reliefMap,uv,lod).b*${H_RANGE.toFixed(1)}+${H_MIN.toFixed(1)})/${(R_KM*1000).toFixed(1)}*exag;}
+float castShadow(vec3 U,vec3 E,vec3 N,vec3 L,vec2 uv0){
+  float sE=dot(U,L);
+  if(sE>0.32) return 1.0;
+  if(sE<-0.08) return 0.0;
+  vec3 Lt=L-sE*U; float cE=length(Lt); if(cE<1e-5) return 1.0; Lt/=cE;
+  float cl=length(U.xz); float texA=2.0*PI/texW; float tanE=sE/cE;
+  float tol=1.6*${(H_RANGE/255/(R_KM*1000)).toExponential(4)}*exag;
+  float h0=hUV(uv0,0.0); float maxA=-1.0; float d=texA*1.6;
+  if(cl>0.15){
+    // march in map space from the fragment's own uv: no per-step trig or renormalising, so it stays exact on low-precision GPUs
+    vec2 duv=vec2(dot(Lt,E)/(2.0*PI*cl),dot(Lt,N)/PI);
+    for(int i=0;i<26;i++){
+      vec2 uv=uv0+duv*d; uv.y=clamp(uv.y,0.0,1.0);
+      float lod=clamp(log2(d/texA)-1.5,0.0,7.0);
+      maxA=max(maxA,(hUV(uv,lod)-h0-0.5*d*d-tol)/d);
+      if(maxA>tanE+0.03) break;
+      d*=1.2;
+    }
+    return smoothstep(-0.011,0.011,tanE-maxA);
+  }
+  for(int i=0;i<26;i++){
+    vec3 q=normalize(U+Lt*d);
+    float lod=clamp(log2(d/texA)-1.5,0.0,7.0);
+    float a=(hAt(q,lod)-h0-0.5*d*d-tol)/d;
+    maxA=max(maxA,a);
+    if(maxA>tanE+0.03) break;
+    d*=1.2;
+  }
+  return smoothstep(-0.011,0.011,tanE-maxA);
+}
+vec3 topo(float t){
+  vec3 c0=vec3(0.13,0.10,0.33),c1=vec3(0.16,0.36,0.66),c2=vec3(0.22,0.62,0.66),c3=vec3(0.80,0.78,0.42),c4=vec3(0.86,0.50,0.25),c5=vec3(0.97,0.93,0.88);
+  if(t<0.2) return mix(c0,c1,t/0.2); if(t<0.4) return mix(c1,c2,(t-0.2)/0.2); if(t<0.56) return mix(c2,c3,(t-0.4)/0.16);
+  if(t<0.75) return mix(c3,c4,(t-0.56)/0.19); return mix(c4,c5,clamp((t-0.75)/0.25,0.0,1.0));
+}
+void main(){
+  vec3 U=normalize(vN);
+  vec3 E=cross(vec3(0.0,1.0,0.0),U); float el=length(E); E= el>1e-5? E/el : vec3(0.0,0.0,-1.0);
+  vec3 N=cross(U,E);
+  vec4 rl=smoothTex(reliefMap,vUv,relSize);
+  float pole=1.0-smoothstep(0.9993,0.99997,abs(U.y));
+  vec3 n=normalize(U-(decS(rl.r)*E+decS(rl.g)*N)*exag*pole);
+  vec3 alb=pow(smoothTex(colorMap,vUv,colSize).rgb,vec3(2.2));
+  if(synthOn>0.5){
+    float pxR=length(fwidth(vW)); float dataR=6.2832/relSize.x; float sAlb=0.0; vec3 gsum=vec3(0.0);
+    float cell=dataR*0.9;
+    for(int o=0;o<4;o++){
+      float w=smoothstep(5.0,16.0,cell/pxR)*smoothstep(0.6,2.5,dataR/pxR);
+      if(w>0.001) gsum+=craters(vW,U,cell,w,sAlb);
+      cell*=0.36;
+    }
+    n=normalize(n-gsum*exag);
+    alb*=1.0+sAlb;
+  }
+  float h0=(rl.b*${H_RANGE.toFixed(1)}+${H_MIN.toFixed(1)})/${(R_KM*1000).toFixed(1)}*exag;
+  vec3 L=normalize(sunDir); vec3 V=normalize(camPos-vW);
+  vec3 col;
+  if(viewMode<0.5){
+    float mu0=max(dot(n,L),0.0), mu=max(dot(n,V),0.0);
+    float g=acos(clamp(dot(L,V),-1.0,1.0)); float gd=g*57.29578;
+    float rad;
+    if(shadeMode<0.5){
+      float Lg=clamp(1.0-0.019*gd+2.42e-4*gd*gd-1.46e-6*gd*gd*gd,0.0,1.0);
+      float f=Lg*2.0*mu0/(mu0+mu+1e-4)+(1.0-Lg)*mu0;
+      float B=1.0+0.8/(1.0+tan(min(g,3.0)*0.5)/0.05);
+      rad=f*B*exp(-0.4*g);
+    } else rad=mu0*1.8;
+    float sg=dot(U,L);
+    if(shadowsOn>0.5){float sh=castShadow(U,E,N,L,vUv);
+      // shadowed ground still gets a little light bounced from nearby sunlit slopes
+      rad=rad*sh+(1.0-sh)*0.03*smoothstep(-0.01,0.12,sg)*exp(-0.4*g);}
+    else rad*=smoothstep(-0.02,0.02,sg);
+    rad+=earthshine*earthPhase*max(dot(n,normalize(earthDir)),0.0);
+    col=alb*rad;
+    if(nightLight>0.5){ // artificial lamp for exploring the unlit hemisphere: cool-tinted so it can't be mistaken for sunlight
+      vec3 Lf=normalize(U+0.75*(N-E)); float hs=clamp(0.5+0.75*dot(n,Lf)-0.75*dot(U,Lf),0.15,1.25);
+      float w=1.0-smoothstep(-0.06,0.04,sg);
+      col+=alb*vec3(0.86,0.93,1.08)*(1.15/exposure)*hs*(0.62+0.38*mu)*w;
+    }
+    col=1.0-exp(-col*exposure);
+    col=pow(col,vec3(1.0/2.2));
+  } else {
+    vec3 Lf=normalize(U+0.75*(N-E));
+    float hs=clamp(0.5+0.75*dot(n,Lf)-0.75*dot(U,Lf),0.15,1.25);
+    if(viewMode<1.5){
+      float a=dot(alb,vec3(0.2126,0.7152,0.0722));
+      float t=smoothstep(0.10,0.50,a);
+      vec3 rc=mix(vec3(0.12,0.20,0.36),vec3(0.82,0.74,0.58),t);
+      rc=mix(rc,vec3(1.0,0.97,0.92),smoothstep(0.52,0.78,a));
+      col=rc*hs;
+    } else if(viewMode<2.5) col=topo(rl.b)*hs;
+    else {
+      // Mineral colour: the LRO Wide Angle Camera's blue (415 nm) vs red (643 nm) ratio, boosted.
+      // Colour is read from a blurrier mip level (~1 deg) so JPEG noise isn't amplified; brightness stays sharp.
+      float tpp=length(fwidth(vUv*colSize));
+      vec3 cc=pow(textureLod(colorMap,vUv,max(log2(max(tpp,1e-3))+1.0,2.0)).rgb,vec3(2.2))+0.003;
+      vec3 la=log(alb+0.003); float Lm=exp((la.r+la.g+la.b)/3.0);
+      // NASA's map was tone-mapped for looks, which makes bright ground read bluer than it is; bright terrain gets
+      // a slightly bluer neutral point and a gentler boost so mature highlands come out ochre, as in the photos.
+      float br=smoothstep(0.12,0.30,Lm);
+      float s=log(cc.b)-log(cc.r)+0.105-0.025*br;  // 0 = neutral
+      float b=minK*(1.0-0.4*br)*s/1.5; float e2=exp(2.0*clamp(b,-9.0,9.0));
+      b=1.5*(e2-1.0)/(e2+1.0)-0.016*minK;          // soft-limited boost, slight warm cast like the photos
+      b*=1.0-smoothstep(0.951,0.990,abs(U.y));     // polar mosaic colour is unreliable: fade it out poleward of 72 deg
+      vec3 mc=0.30*pow(Lm/0.2,0.85)*exp(b*vec3(-0.55,-0.12,0.5));
+      mc*=clamp(1.0+1.2*(hs-0.5),0.3,1.9);
+      col=pow(clamp(mc,0.0,1.0),vec3(1.0/2.2));
+    }
+  }
+  if(gridOn>0.5){
+    vec2 gg=vec2((vUv.x-0.5)*24.0,(vUv.y-0.5)*12.0); vec2 w=fwidth(gg);
+    vec2 gl=abs(fract(gg-0.5)-0.5)/max(w,vec2(1e-4)); float line=1.0-min(min(gl.x,gl.y),1.0);
+    col=mix(col,vec3(0.45,0.72,0.98),line*0.5);
+  }
+  if(selR>0.0){
+    float ang=2.0*asin(min(length(U-selC)*0.5,1.0)); float w=max(fwidth(ang),1e-6)*1.6;
+    float ring=1.0-smoothstep(0.0,w,abs(ang-selR));
+    col=mix(col,vec3(0.45,0.75,1.0),ring*0.9);
+  }
+  gl_FragColor=vec4(col,1.0);
+}`;
+const moonU={colorMap:{value:null},reliefMap:{value:null},sunDir:{value:new THREE.Vector3(1,0,0)},earthDir:{value:new THREE.Vector3(1,0,0)},camPos:{value:new THREE.Vector3()},
+  exposure:{value:2},exag:{value:1},viewMode:{value:0},shadeMode:{value:0},shadowsOn:{value:1},earthshine:{value:0},earthPhase:{value:0},texW:{value:4096},gridOn:{value:0},selR:{value:0},selC:{value:new THREE.Vector3(1,0,0)},synthOn:{value:0},nightLight:{value:0},minK:{value:25},colSize:{value:new THREE.Vector2(4096,2048)},relSize:{value:new THREE.Vector2(4096,2048)}};
+const moonMat=new THREE.ShaderMaterial({uniforms:moonU,vertexShader:MOON_VS,fragmentShader:MOON_FS});
+moonMat.extensions={derivatives:true};
+let moon=null;
+function buildMoon(seg){if(moon){scene.remove(moon);moon.geometry.dispose()}moon=new THREE.Mesh(new THREE.SphereGeometry(1,seg,seg/2),moonMat);scene.add(moon)}
+
+const EARTH_FS=`precision highp float;uniform sampler2D map;uniform vec3 sunDir;uniform vec3 camPos;varying vec2 vUv;varying vec3 vN;varying vec3 vW;
+void main(){vec3 n=normalize(vN);vec3 L=normalize(sunDir);vec3 V=normalize(camPos-vW);float d=dot(n,L);
+vec3 c=pow(texture2D(map,vUv).rgb,vec3(2.2));vec3 day=c*max(d,0.0)*1.6;float rim=pow(1.0-max(dot(n,V),0.0),3.0);
+vec3 atm=vec3(0.30,0.55,1.0)*rim*smoothstep(-0.2,0.4,d)*0.9;vec3 col=1.0-exp(-(day+atm)*1.6);gl_FragColor=vec4(pow(col,vec3(1.0/2.2)),1.0);}`;
+const EARTH_VS=`varying vec2 vUv;varying vec3 vN;varying vec3 vW;void main(){vUv=uv;vN=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(position,1.0);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
+const earthU={map:{value:null},sunDir:moonU.sunDir,camPos:{value:new THREE.Vector3()}};
+const earthMat=new THREE.ShaderMaterial({uniforms:earthU,vertexShader:EARTH_VS,fragmentShader:EARTH_FS});
+const EARTH_R=6371/R_KM, EARTH_D=384400/R_KM;
+const earthBg=new THREE.Mesh(new THREE.SphereGeometry(EARTH_R,96,48),earthMat); earthBg.position.set(EARTH_D,0,0); earthBg.rotation.y=Math.PI*0.9; bg.add(earthBg);
+const earthFg=new THREE.Mesh(new THREE.SphereGeometry(EARTH_R,128,64),earthMat); earthFg.visible=false; earthFg.rotation.y=Math.PI*0.9; scene.add(earthFg);
+const distLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(1.6,0,0),new THREE.Vector3(EARTH_D-EARTH_R*1.6,0,0)]),new THREE.LineDashedMaterial({color:0x5aa9e6,dashSize:3,gapSize:3,transparent:true,opacity:.6}));
+distLine.computeLineDistances();distLine.visible=false;scene.add(distLine);
+
+// stars
+const starGeo=new THREE.BufferGeometry();{const n=4000,p=new Float32Array(n*3),m=new Float32Array(n);
+for(let i=0;i<n;i++){const u=Math.random()*2-1,a=Math.random()*Math.PI*2,s=Math.sqrt(1-u*u);p.set([s*Math.cos(a)*900,u*900,s*Math.sin(a)*900],i*3);m[i]=Math.pow(Math.random(),3)}
+starGeo.setAttribute('position',new THREE.BufferAttribute(p,3));starGeo.setAttribute('mag',new THREE.BufferAttribute(m,1))}
+const stars=new THREE.Points(starGeo,new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{k:{value:1}},
+  vertexShader:`attribute float mag;varying float vM;uniform float k;void main(){vM=mag;gl_PointSize=(1.0+mag*2.2)*k;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+  fragmentShader:`varying float vM;void main(){float r=length(gl_PointCoord-0.5);if(r>0.5)discard;gl_FragColor=vec4(vec3(0.85,0.88,1.0),(0.25+0.75*vM)*(1.0-r*2.0));}`}));
+bg.add(stars);
+// sun glare sprite
+const sunSprite=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');const gr=g.createRadialGradient(64,64,0,64,64,64);
+gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(0.08,'rgba(255,250,235,1)');gr.addColorStop(0.2,'rgba(255,235,200,.35)');gr.addColorStop(1,'rgba(255,220,180,0)');g.fillStyle=gr;g.fillRect(0,0,128,128);
+const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthWrite:false,transparent:true}));s.scale.set(60,60,1);return s})();
+bg.add(sunSprite);
+
+/* ---------- camera rig: a turntable around the Moon's own axis ----------
+   The view is described by the surface point at screen centre (lat, lon), a compass heading, a range and a tilt.
+   Sideways drags always turn the Moon about its north–south axis; up/down drags move toward a pole. The axis never wanders. */
+const rig={lat:0,lon:0,head:0,r:2.7,tilt:0,T:new THREE.Vector3(1,0,0),hd:new THREE.Vector3(0,1,0),N:new THREE.Vector3(),E:new THREE.Vector3(),
+  cmp:{yaw:-0.35,pitch:0.18,dist:22,center:new THREE.Vector3(3.6,0,0)}};
+const wrapA=a=>Math.atan2(Math.sin(a),Math.cos(a)), wrapLon=l=>((l+540)%360)-180;
+function frameAt(lat,lon){const f=lat*DEG,l=lon*DEG,sf=Math.sin(f),cf=Math.cos(f),sl=Math.sin(l),cl=Math.cos(l);
+  return{T:new THREE.Vector3(cf*cl,sf,-cf*sl),N:new THREE.Vector3(-sf*cl,cf,sf*sl),E:new THREE.Vector3(-sl,0,-cl)}}
+function northAt(T){const ll=v2ll(T);return frameAt(ll.lat,ll.lon).N}
+function syncRig(){const f=frameAt(rig.lat,rig.lon);rig.T.copy(f.T);rig.N.copy(f.N);rig.E.copy(f.E);
+  rig.hd.copy(f.N).multiplyScalar(Math.cos(rig.head)).addScaledVector(f.E,Math.sin(rig.head))}
+function heightAtLL(lat,lon){if(!HGT)return 0;const W=1440,H=720;let x=(lon+180)/360*W-0.5,y=(90-lat)/180*H-0.5;y=clamp(y,0,H-1);
+  const x0=Math.floor(x),y0=Math.floor(y),fx=x-x0,fy=y-y0,y1=Math.min(y0+1,H-1);const g=(xx,yy)=>HGT[yy*W+((xx%W)+W)%W];
+  return (g(x0,y0)*(1-fx)+g(x0+1,y0)*fx)*(1-fy)+(g(x0,y1)*(1-fx)+g(x0+1,y1)*fx)*fy}
+function maxTilt(){return S.cmp!=='off'?0:75*DEG*clamp((0.9-rig.r)/0.7,0,1)}
+const camPos=new THREE.Vector3();
+function updateCamera(){
+  const w=innerWidth,h=innerHeight;cam.aspect=w/h;bgCam.aspect=w/h;
+  if(S.cmp==='off'){
+    syncRig();
+    rig.tilt=Math.min(rig.tilt,maxTilt());
+    const T=rig.T, hT=heightAtLL(rig.lat,rig.lon)/1000/R_KM*S.exag;
+    const target=T.clone().multiplyScalar(1+hT);
+    const ct=Math.cos(rig.tilt),st=Math.sin(rig.tilt);
+    camPos.copy(target).addScaledVector(T,rig.r*ct).addScaledVector(rig.hd,-rig.r*st);
+    const cll=v2ll(camPos),minR=1+(Math.max(heightAtLL(cll.lat,cll.lon),0)/1000/R_KM)*S.exag+0.0012;
+    if(camPos.length()<minR)camPos.setLength(minR);
+    cam.position.copy(camPos);cam.up.copy(rig.hd).multiplyScalar(ct).addScaledVector(T,st);cam.lookAt(target);
+    const alt=camPos.length()-1;cam.near=Math.max(alt*0.25,0.00015);cam.far=camPos.length()+2.5;
+  } else {
+    const c=rig.cmp,ce=c.center;camPos.set(ce.x+c.dist*Math.cos(c.pitch)*Math.sin(c.yaw),ce.y+c.dist*Math.sin(c.pitch),ce.z+c.dist*Math.cos(c.pitch)*Math.cos(c.yaw));
+    cam.position.copy(camPos);if(innerWidth<innerHeight&&S.cmp==='dist')cam.up.set(1,0,0);else cam.up.set(0,1,0);cam.lookAt(ce);cam.near=Math.max(c.dist*0.01,0.01);cam.far=c.dist+EARTH_D+50;
+  }
+  cam.fov=S.tele?teleFov():S.cmp==='off'?fovFor(rig.r):40;bgCam.fov=cam.fov;earthBg.visible=S.cmp==='off'&&!S.tele;
+  cam.updateProjectionMatrix();
+  bgCam.position.copy(cam.position);bgCam.quaternion.copy(cam.quaternion);bgCam.updateProjectionMatrix();
+  stars.position.copy(cam.position);
+  moonU.camPos.value.copy(cam.position);earthU.camPos.value.copy(cam.position);
+  sunSprite.position.copy(cam.position).addScaledVector(moonU.sunDir.value,1500);
+  $('#needle').setAttribute('transform',`rotate(${(-rig.head/DEG).toFixed(1)} 11 11)`);
+  $('#tiltWrap').classList.toggle('show',maxTilt()>0.05);
+  S.dirty=true;
+}
+const teleFov=()=>Math.max(0.72,2*Math.atan(1.22/((EARTH_D-1)*Math.min(innerWidth/innerHeight,1)))/DEG);
+// A zoom lens: 40° up close, narrowing to 20° once the whole Moon is in view. From further back with a longer lens the
+// globe looks flat, as it does from Earth, instead of bulging like a sphere seen through a wide-angle lens.
+const fovFor=r=>clamp(40-20*(r-1.2)/4.8,20,40);
+const fitR=()=>{const a=innerWidth/innerHeight;let r=6;for(let i=0;i<8;i++){const h=Math.atan(Math.tan(fovFor(r)/2*DEG)*Math.min(a,1));r=Math.max(2.7,1.18/Math.sin(h)-1)}return r};
+function enterTele(v){if(S.cmp!=='off')setCompare('off');fly=null;spin=null;S.tele=true;rig.lat=v?v.lat:0;rig.lon=v?v.lon:0;rig.head=v?v.head:0;rig.r=v?v.r:EARTH_D-1;rig.tilt=0;closeInfo();updateCamera();updateExposure();
+  if(!v)toast('Telescope view: the Moon as seen from Earth, 384,400 km away')}
+function exitTele(upd=true){if(!S.tele)return;S.tele=false;rig.r=fitR();if(upd)updateCamera()}
+// screen pixels -> radians of surface at screen centre (exact at the centre of the view, for any zoom)
+const radPerPx=()=>rig.r*2*Math.tan(cam.fov*DEG/2)/innerHeight;
+function pan(dx,dy){if(S.tele)exitTele();
+  if(S.cmp!=='off'){rig.cmp.yaw-=dx*0.005;rig.cmp.pitch=clamp(rig.cmp.pitch+dy*0.005,-1.4,1.4);return updateCamera()}
+  // The view centre moves along a great circle opposite to the finger, and the screen's "up" direction is carried along with it
+  // (parallel transport). The surface under the finger follows it exactly at the centre of the view, there is no stop at the
+  // poles, and nothing twists: dragging over a pole simply turns the map upside down (the compass shows it; N restores north-up).
+  const k=radPerPx(),f=frameAt(rig.lat,rig.lon),T=f.T,ch=Math.cos(rig.head),sh=Math.sin(rig.head);
+  const up=f.N.clone().multiplyScalar(ch).addScaledVector(f.E,sh), right=up.clone().cross(T);
+  const D=right.multiplyScalar(-dx*k).addScaledVector(up,dy*k), ang=D.length();
+  if(ang<1e-12)return;
+  const axis=T.clone().cross(D).normalize(), T2=T.clone().applyAxisAngle(axis,ang), up2=up.clone().applyAxisAngle(axis,ang);
+  const ll=v2ll(T2), f2=frameAt(ll.lat,ll.lon);
+  rig.lat=ll.lat;rig.lon=wrapLon(ll.lon);rig.head=wrapA(Math.atan2(up2.dot(f2.E),up2.dot(f2.N)));
+  updateCamera();
+}
+function zoom(f){if(S.tele){exitTele();return}if(S.cmp!=='off'){rig.cmp.dist=clamp(rig.cmp.dist*f,S.cmp==='dist'?60:6,S.cmp==='dist'?900:80);return updateCamera()}
+  rig.r=clamp(rig.r*f,0.0035,Math.max(9,fitR()*1.5));updateCamera()}
+function turn(a){rig.head=wrapA(rig.head-a);updateCamera()}
+function northUp(){rig.head=0}
+
+let fly=null;
+function flyTo(lat,lon,r,opts={}){exitTele(false);spin=null;
+  const a=frameAt(rig.lat,rig.lon).T,b=frameAt(lat,lon).T,far=a.angleTo(b)>0.5;
+  fly={lat0:rig.lat,lon0:rig.lon,lat1:lat,dlon:wrapLon(lon-rig.lon),r0:rig.r,r1:r,t0:rig.tilt,t1:opts.tilt||0,h0:rig.head,dh:wrapA((opts.head||0)-rig.head),
+    start:performance.now(),dur:opts.dur||1600,hop:far?Math.max(0,1.6-Math.max(rig.r,r)):0};
+}
+function stepFly(now){if(!fly)return;const u=clamp((now-fly.start)/fly.dur,0,1),e=u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;
+  rig.lat=fly.lat0+(fly.lat1-fly.lat0)*e;rig.lon=wrapLon(fly.lon0+fly.dlon*e);rig.head=wrapA(fly.h0+fly.dh*e);
+  rig.r=Math.exp(Math.log(fly.r0)*(1-e)+Math.log(fly.r1)*e)+fly.hop*Math.sin(Math.PI*e);rig.tilt=fly.t0+(fly.t1-fly.t0)*e;
+  if(u>=1)fly=null;updateCamera()}
+
+/* ---------- input ----------
+   One finger / left mouse: drag the Moon (turntable). Flick for a gentle glide.
+   Two fingers: pinch to zoom; push both up or down together to tilt (when close). Right-drag or shift-drag: turn + tilt. */
+const ptrs=new Map();let downAt=null,moved=0,btn=0,g2=null,spin=null,trail=[];
+canvas.addEventListener('pointerdown',e=>{if(e.isPrimary)ptrs.clear();try{canvas.setPointerCapture(e.pointerId)}catch(_){}ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  downAt={x:e.clientX,y:e.clientY,t:performance.now()};moved=0;btn=e.button;fly=null;spin=null;trail=[];g2=null;canvas.classList.add('drag')});
+canvas.addEventListener('pointermove',e=>{
+  if(!ptrs.has(e.pointerId)){hover(e);return}
+  const p=ptrs.get(e.pointerId),dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;moved+=Math.abs(dx)+Math.abs(dy);
+  if(ptrs.size===1){
+    if(btn===2||e.shiftKey||e.ctrlKey){turn(-dx*0.006);rig.tilt=clamp(rig.tilt-dy*0.005,0,maxTilt());$('#tilt').value=rig.tilt/DEG;updateCamera()}
+    else{if(S.tele&&moved<8)return; // a tap keeps the telescope view; only a real drag leaves it
+      pan(dx,dy);const t=performance.now();trail.push({t,x:e.clientX,y:e.clientY});while(trail.length&&t-trail[0].t>100)trail.shift()}
+  } else if(ptrs.size===2){
+    trail=[];
+    const [a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y),my=(a.y+b.y)/2;
+    if(!g2){g2={d0:d,my0:my,d,my,mode:null};return}
+    if(!g2.mode){const dz=Math.abs(d-g2.d0),dt=Math.abs(my-g2.my0);
+      if(dz>14||dt>14)g2.mode=(dt>dz*1.4&&maxTilt()>0.05)?'tilt':'zoom'}
+    if(g2.mode==='zoom')zoom(g2.d/d);
+    else if(g2.mode==='tilt'){rig.tilt=clamp(rig.tilt-(my-g2.my)*0.006,0,maxTilt());$('#tilt').value=rig.tilt/DEG;updateCamera()}
+    g2.d=d;g2.my=my;
+  }
+});
+const endPtr=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)g2=null;
+  if(ptrs.size===1){const q=[...ptrs.values()][0];trail=[];} // lifting one of two fingers: carry on dragging with the other, no jump
+  if(!ptrs.size){canvas.classList.remove('drag');const now=performance.now();
+    if(downAt&&moved<8&&now-downAt.t<600&&e.type==='pointerup')pick(e.clientX,e.clientY);
+    else if(trail.length>=3&&now-trail[trail.length-1].t<50&&S.cmp==='off'){ // flick: glide in the same direction, easing out
+      const a=trail[0],b=trail[trail.length-1],dt=Math.max(b.t-a.t,16);let vx=(b.x-a.x)/dt,vy=(b.y-a.y)/dt;const v=Math.hypot(vx,vy);
+      if(v>0.3){const c=Math.min(v,2.2)/v;spin={vx:vx*c,vy:vy*c}}}
+    downAt=null;trail=[]}};
+canvas.addEventListener('pointerup',endPtr);canvas.addEventListener('pointercancel',endPtr);canvas.addEventListener('lostpointercapture',e=>{if(ptrs.has(e.pointerId))endPtr(e)});
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+canvas.addEventListener('wheel',e=>{e.preventDefault();fly=null;spin=null;zoom(Math.exp(clamp(e.deltaY,-120,120)*0.0022))},{passive:false});
+function stepSpin(dt){if(!spin)return;pan(spin.vx*dt,spin.vy*dt);const f=Math.exp(-dt/320);spin.vx*=f;spin.vy*=f;if(Math.hypot(spin.vx,spin.vy)<0.02)spin=null}
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;const k=e.key;
+  if(k==='ArrowLeft')pan(40,0);else if(k==='ArrowRight')pan(-40,0);else if(k==='ArrowUp')pan(0,40);else if(k==='ArrowDown')pan(0,-40);
+  else if(k==='+'||k==='=')zoom(0.8);else if(k==='-')zoom(1.25);else if(k==='q')turn(0.1);else if(k==='e')turn(-0.1);else if(k==='Escape')closeInfo()});
+$('#zin').onclick=()=>zoom(0.6);$('#zout').onclick=()=>zoom(1.6);
+$('#compass').onclick=()=>{northUp();rig.tilt=0;$('#tilt').value=0;updateCamera()};
+$('#tilt').oninput=e=>{rig.tilt=clamp(+e.target.value*DEG,0,maxTilt());updateCamera()};
+
+/* ---------- picking ---------- */
+const ray=new THREE.Raycaster();
+function surfaceAt(x,y){const nd=new THREE.Vector2(x/innerWidth*2-1,-(y/innerHeight)*2+1);ray.setFromCamera(nd,cam);
+  const o=ray.ray.origin,d=ray.ray.direction,b=o.dot(d),c=o.lengthSq()-1,disc=b*b-c;if(disc<0)return null;const t=-b-Math.sqrt(disc);if(t<0)return null;return o.clone().addScaledVector(d,t)}
+function hover(e){if(S.cmp!=='off')return;const p=surfaceAt(e.clientX,e.clientY);hoverLL=p?v2ll(p):null;showCoords()}
+let hoverLL=null;
+function pick(x,y){if(S.cmp!=='off')return;
+  const pad=matchMedia('(pointer:coarse)').matches?10:3;
+  const dist=h=>Math.hypot(Math.max(h[0]-x,0,x-h[2]),Math.max(h[1]-y,0,y-h[3]));
+  const hitL=LBL.filter(L=>L.shown&&L.hit&&dist(L.hit)<=pad).map(L=>({L,d:dist(L.hit),a:(L.hit[2]-L.hit[0])*(L.hit[3]-L.hit[1])}))
+    .sort((p,q)=>p.d-q.d||p.a-q.a).map(o=>o.L)[0];
+  // in the Minerals view a tap on a sea's name reads the ground under your finger instead of opening the sea
+  if(hitL&&!(S.mode===3&&!hitL.it.isSite&&(hitL.it.type==='mare'||hitL.it.type==='basin'))){select(hitL.it);return}
+  const p=surfaceAt(x,y);if(!p)return;const{lat,lon}=v2ll(p);
+  const inside=FEATS.filter(f=>f.d&&angDist(lat,lon,f.lat,f.lon)*R_KM<=f.d/2).sort((a,b)=>a.d-b.d);
+  showLocation(lat,lon,inside)}
+function angDist(la1,lo1,la2,lo2){const a=la1*DEG,b=la2*DEG,dl=(lo2-lo1)*DEG;return Math.acos(clamp(Math.sin(a)*Math.sin(b)+Math.cos(a)*Math.cos(b)*Math.cos(dl),-1,1))}
+
+/* ---------- labels ---------- */
+const labelsEl=$('#labels');let LBL=[];
+const TYPE_LABEL={mare:'Lava sea (mare)',basin:'Impact basin',crater:'Impact crater',mountain:'Mountains',valley:'Valley / rille / fault',swirl:'Lunar swirl',volcanic:'Volcanic feature',extreme:'Extreme point'};
+const layerOf=f=>f.kind?(f.kind==='crewed'?'crewed':f.kind==='impact'?'impact':'robotic'):(f.type==='mare'?'mare':(f.type==='crater'||f.type==='basin')?'crater':'terrain');
+function buildLabels(){
+  const items=[...FEATS.map(f=>({...f,isSite:false})),...SITES.map(s=>({...s,isSite:true}))];
+  LBL=items.map(it=>{const el=document.createElement('div');
+    el.className='lb '+(it.isSite?'site '+it.kind:it.type);el.innerHTML=`<i class="d"></i><span>${esc(it.name)}</span>`;
+    labelsEl.appendChild(el);
+    const pr=it.isSite?(it.kind==='crewed'?100:it.kind==='impact'?40:60):(it.type==='mare'||it.type==='basin'?80:50)+Math.min(it.d||0,400)/20;
+    return{it,el,v:ll2v(it.lat,it.lon),pr,w:0,shown:false}}).sort((a,b)=>b.pr-a.pr);
+  for(const L of LBL)L.w=L.el.offsetWidth||L.it.name.length*7+16;
+}
+const _v=new THREE.Vector3();
+function updateLabels(){
+  const W=innerWidth,H=innerHeight;const placed=[];const fpx=(H/2)/Math.tan(cam.fov*DEG/2);
+  const on=S.cmp==='off';
+  for(const L of LBL){
+    const it=L.it;let show=on&&S.layers[layerOf(it)];
+    if(show){
+      const h=heightAtLL(it.lat,it.lon)/1000/R_KM*S.exag;_v.copy(L.v).multiplyScalar(1+h);
+      if(L.v.dot(cam.position)<=1.0+h*0.5)show=false;
+      else{
+        const dist=_v.distanceTo(cam.position);const px=(it.d||0)/R_KM/dist*fpx;
+        _v.project(cam);if(_v.z>1||Math.abs(_v.x)>1.05||Math.abs(_v.y)>1.05)show=false;
+        else{
+          const x=(_v.x+1)/2*W,y=(1-_v.y)/2*H;let text=true;
+          if(it.isSite){text=it.kind==='crewed'?rig.r<2.6:rig.r<0.9||px>0}
+          else if(it.type==='extreme'&&rig.r>1.0&&S.sel!==it)show=false;
+          else{const need=it.type==='mare'||it.type==='basin'?55:it.type==='extreme'?0:26;if(px<need&&!(it.type==='extreme'&&rig.r<0.6)&&S.sel!==it){if(it.type==='mare'||it.type==='basin'||px<need*0.35)show=false;else text=false}
+            if(px>W*1.6)show=false}
+          if(S.sel===it){show=true;text=true}
+          if(show){const isArea=!it.isSite&&(it.type==='mare'||it.type==='basin');
+            const tw=text?L.w:12;
+            const rx=isArea?x-tw/2:x-6,ry=y-10,rect=[rx,ry,rx+tw,ry+20];
+            if(placed.some(p=>rect[0]<p[2]&&rect[2]>p[0]&&rect[1]<p[3]&&rect[3]>p[1])){if(text&&!it.isSite&&!isArea){text=false;const r2=[x-6,y-6,x+6,y+6];if(placed.some(p=>r2[0]<p[2]&&r2[2]>p[0]&&r2[1]<p[3]&&r2[3]>p[1]))show=false;else placed.push(r2)}else if(S.sel!==it)show=false}
+            else placed.push(rect);
+            if(show){L.el.classList.toggle('notext',!text);L.el.style.transform=`translate(${(isArea?x-tw/2:x-6).toFixed(1)}px,${(y-12).toFixed(1)}px)`;
+              L.hit=isArea?[x-tw/2,y-14,x+tw/2,y+10]:[x-14,y-16,x+(text?tw:14),y+12]}}
+        }
+      }
+    }
+    if(!show&&L.shown)L.el.style.transform='translate(-9999px,0)';
+    L.shown=show;L.el.classList.toggle('sel',S.sel===it);
+    if(show&&S.mode===0&&!S.night)L.el.classList.toggle('night',L.v.dot(moonU.sunDir.value)<-0.01);else if(show)L.el.classList.remove('night');
+  }
+}
+
+/* ---------- info panels ---------- */
+const info=$('#info');
+function openInfo(html){info.innerHTML='<button class="close" aria-label="Close">×</button>'+html;info.classList.add('show');document.body.classList.add('infoOpen');info.scrollTop=0;
+  info.querySelector('.close').onclick=closeInfo}
+function closeInfo(){info.classList.remove('show');document.body.classList.remove('infoOpen');S.sel=null;moonU.selR.value=0;S.dirty=true}
+function elevStr(lat,lon){const h=heightAtLL(lat,lon)/1000;return `${h>=0?'+':'−'}${Math.abs(h).toFixed(1)} km`}
+function select(it,doFly=true){
+  S.sel=it;moonU.selC.value.copy(ll2v(it.lat,it.lon));moonU.selR.value=it.isSite||it.kind?0:Math.max((it.d||0)/2/R_KM,0);
+  const r=it.kind?0.13:Math.max((it.d||10)/R_KM*1.9,0.03);
+  if(doFly){if(S.cmp!=='off')setCompare('off');flyTo(it.lat,it.lon,Math.min(r,3.2))}
+  if(it.kind)openInfo(siteHTML(it));else openInfo(featHTML(it));
+  info.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>act(b.dataset.act,it));
+  if(S.mode===3){const at=info.querySelector('.facts')||info.querySelector('.en');const d=document.createElement('div');d.id='minRead';
+    const big=!it.kind&&(it.d||0)>150,h=big?'Colour reading at its centre':'Colour reading';
+    d.innerHTML=`<h3>${h}</h3><p class="note">Reading the colour…</p>`;at.after(d);
+    minPixels().then(()=>{if(d.isConnected)d.innerHTML=minHTML(it.lat,it.lon).replace('<h3>Colour reading</h3>',`<h3>${h}</h3>`)+(big?'<p class="note">Big features vary inside. Tap other spots on it for more readings.</p>':'')}).catch(()=>{d.remove()})}
+  S.dirty=true
+}
+function featHTML(f){
+  return `<h2>${esc(f.name)}</h2>${f.en?`<p class="en">${esc(f.en)}</p>`:'<p class="en">&nbsp;</p>'}
+  <div class="facts"><span>${esc(TYPE_LABEL[f.type]||f.type)}</span>${f.d&&f.d>=1?`<span>${fmtKm(f.d)} across</span>`:''}<span>${fmtLat(f.lat)}, ${fmtLon(f.lon)}</span><span>Centre elevation ${elevStr(f.lat,f.lon)}</span>${f.age?`<span>${esc(f.age)}</span>`:''}</div>
+  <p>${esc(f.text)}</p>
+  <div class="actions"><button class="btn pri" data-act="rake">Light it from low sun</button><button class="btn" data-act="topo">See its topography</button><button class="btn" data-act="tilt">Tilt for a side view</button></div>
+  <p class="note" style="margin-top:12px">Position and size: ${esc(f.src)}. Elevation: LOLA, relative to a 1,737.4 km sphere.</p>`}
+function siteHTML(s){
+  const kindTxt={crewed:'Crewed landing',robotic:'Robotic lander',rover:'Lander + rover',sample:'Robotic sample return',impact:'Impact / crash'}[s.kind];
+  return `<h2>${esc(s.name)}</h2><p class="en">${esc(s.who)} · ${esc(s.date)}</p>
+  <div class="facts"><span>${kindTxt}</span><span>${fmtLat(s.lat)}, ${fmtLon(s.lon)}${s.approx?' (approx.)':''}</span>${s.samples?`<span>Samples returned: ${esc(s.samples)}</span>`:''}</div>
+  ${s.crew?`<p><b>Crew:</b> ${esc(s.crew)}</p>`:''}<p>${esc(s.text)}</p>
+  ${s.left.length?`<h3>Still on the surface</h3><ul>${s.left.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
+  <h3>Photos and records</h3><p class="note" style="margin:0 0 6px">${s.kind==='impact'?'Most crash sites have been found in LRO images as fresh dark or bright scars.':'NASA\'s Lunar Reconnaissance Orbiter has photographed most landing sites from orbit at about 0.5 m per pixel, where hardware, shadows and even footpaths and rover tracks show up.'} These links open outside this page:</p>
+  <ul>${s.links.map(l=>`<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a></li>`).join('')}<li><a href="https://www.lroc.asu.edu/" target="_blank" rel="noopener">LROC image archive</a></li></ul>
+  <div class="actions"><button class="btn pri" data-act="rake">Light it from low sun</button><button class="btn" data-act="tilt">Tilt for a side view</button></div>
+  <p class="note" style="margin-top:12px">The globe's imagery resolves about 1.3–2.7 km, so the hardware itself is far too small to see here.</p>`}
+function act(a,it){
+  if(a==='rake'){setMode(0);const cl=Math.cos(it.lat*DEG),dl=Math.acos(Math.min(1,Math.sin(10*DEG)/Math.max(cl,1e-3)))/DEG;setSun(((it.lon+dl+540)%360)-180);
+    toast(cl<Math.sin(10*DEG)?'Sun set as high as it ever gets here: polar sunlight always grazes':'Sun set 10° above the eastern horizon here: morning shadows reveal the relief');}
+  if(a==='topo')setMode(2);
+  if(a==='tilt'){const r=it.kind?0.06:Math.max((it.d||20)/R_KM*1.3,0.01);flyTo(it.lat,it.lon,r,{tilt:58*DEG,head:0})}
+}
+function showLocation(lat,lon,inside){
+  S.sel=null;moonU.selR.value=0;
+  const near=SITES.map(s=>({s,d:angDist(lat,lon,s.lat,s.lon)*R_KM})).sort((a,b)=>a.d-b.d)[0];
+  const sunE=Math.asin(clamp(ll2v(lat,lon).dot(moonU.sunDir.value),-1,1))/DEG;
+  openInfo(`<h2>${fmtLat(lat)}, ${fmtLon(lon)}</h2><p class="en">${Math.abs(lon)<=90?'Near side (faces Earth)':'Far side (always faces away from Earth)'}</p>
+  <table><tr><td>Elevation (LOLA)</td><td>${elevStr(lat,lon)}</td></tr><tr><td>Sun height above horizon</td><td>${sunE>0?sunE.toFixed(1)+'°':'Night'}</td></tr>
+  <tr><td>Nearest landing site</td><td>${esc(near.s.name)} · ${fmtKm(near.d)}</td></tr></table>
+  ${S.mode===3?'<div id="minRead"><h3>Colour reading</h3><p class="note">Reading the colour…</p></div>':''}
+  ${inside.length?`<h3>You're inside</h3><ul>${inside.slice(0,4).map((f,i)=>`<li><a href="#" data-i="${FEATS.indexOf(f)}">${esc(f.name)}</a> — ${esc(TYPE_LABEL[f.type])}</li>`).join('')}</ul>`:'<p class="note">No named feature in this atlas covers this point. The IAU has named over 9,000 lunar features; this lab carries the 70 with the best stories.</p>'}`);
+  info.querySelectorAll('a[data-i]').forEach(a=>a.onclick=e=>{e.preventDefault();select({...FEATS[+a.dataset.i],isSite:false})});
+  if(S.mode===3)minPixels().then(()=>{const el=$('#minRead');if(el)el.innerHTML=minHTML(lat,lon)}).catch(()=>{const el=$('#minRead');if(el)el.innerHTML='<h3>Colour reading</h3><p class="note">Couldn\'t read the colour map on this device.</p>'});
+  S.dirty=true}
+
+/* ---------- mineral colour reading (tap in the Minerals view) ---------- */
+// Same signal as the shader: log(blue/red) from NASA's LROC colour map, read at 1024x512 (~10 km per pixel at the equator).
+// Thresholds were set from the classic blue and red maria and the sample-return sites (tools/mineral_check.py), so they are a guide, not a measurement.
+let MINPX=null,minLoad=null;
+function minPixels(){
+  if(minLoad)return minLoad;
+  minLoad=(async()=>{
+    const W=1024,H=512,bmp=await createImageBitmap(new Blob([COLOR_BYTES],{type:'image/jpeg'}));
+    const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d',{willReadFrequently:true});
+    g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(bmp,0,0,W,H);bmp.close&&bmp.close();
+    const d=g.getImageData(0,0,W,H).data,lut=new Float32Array(256);
+    for(let i=0;i<256;i++){const v=i/255;lut[i]=(v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4)+0.003}
+    const s=new Float32Array(W*H),L=new Float32Array(W*H);
+    for(let i=0;i<W*H;i++){const r=lut[d[4*i]],gg=lut[d[4*i+1]],b=lut[d[4*i+2]];s[i]=Math.log(b/r);L[i]=Math.cbrt(r*gg*b)}
+    const band=[];for(let y=Math.round(H*0.1);y<H*0.9;y+=2)for(let x=0;x<W;x+=2)band.push(s[y*W+x]);band.sort((a,b)=>a-b);
+    MINPX={W,H,s,L,lo:band[Math.floor(band.length*0.01)],mid:band[Math.floor(band.length*0.5)],hi:band[Math.floor(band.length*0.99)]};return MINPX})();
+  minLoad.catch(()=>{minLoad=null});
+  return minLoad}
+function minSample(lat,lon){
+  const{W,H,s,L}=MINPX,x0=Math.floor((lon+180)/360*W),y0=clamp(Math.floor((90-lat)/180*H),0,H-1);
+  const at=(dx,dy)=>clamp(y0+dy,0,H-1)*W+(((x0+dx)%W)+W)%W;const ss=[],LL=[];
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const i=at(dx,dy);ss.push(s[i]);LL.push(L[i])}
+  const med=a=>a.sort((p,q)=>p-q)[4],c=at(0,0);return{sc:s[c],Lc:L[c],sm:med(ss),Lm:med(LL)}}
+const MIN_CLASS={
+  fresh:{sw:'#c5d5ef',name:'Fresh crater material',ti:'Young rock, not yet space-weathered',txt:'Rock thrown out or exposed by a young impact. Solar wind and micrometeorites haven\'t yet darkened and reddened it, so it reads bright and blue-white whatever it is made of.'},
+  hlfresh:{sw:'#abacae',name:'Highland crust with fresh material',ti:'Feldspar-rich rock: low iron, very little titanium',txt:'Bright ancient crust, freshened by ray material or young slopes, so it reads less ochre than the mature highlands around it.'},
+  hl:{sw:'#cdb393',name:'Highland crust (anorthosite)',ti:'Feldspar-rich rock: about 5% iron oxide, very little titanium',txt:'The Moon\'s original crust: light feldspar crystals that floated to the top of the magma ocean more than 4.3 billion years ago. Bright, and ochre in this view.'},
+  mixed:{sw:'#988874',name:'Mixed ground',ti:'Colour alone can\'t say',txt:'In-between brightness: a mare edge, lava dusted with highland debris or ray material, or a small dark patch in bright terrain. Colour readings here are unreliable.'},
+  hiTi:{sw:'#55637c',name:'Titanium-rich mare lava',ti:'Likely high-titanium basalt, over about 6% titanium oxide',txt:'Dark lava rich in ilmenite, a black iron-titanium oxide. Ilmenite reflects blue about as well as red while the rest of the soil favours red, so the more ilmenite, the bluer the plain.'},
+  midTi:{sw:'#6c675f',name:'Mare lava, middling titanium',ti:'Borderline: probably around 4–7% titanium oxide',txt:'Iron-rich dark lava whose colour sits between the blue and orange extremes. Colour alone can\'t place it confidently.'},
+  loTi:{sw:'#a17448',name:'Iron-rich, titanium-poor mare lava',ti:'Likely low-titanium basalt, roughly 1–5% titanium oxide',txt:'Dark, iron-rich lava (roughly 15–20% iron oxide) with little ilmenite, so it reads orange-brown. Can\'t tell low from very-low titanium.'}};
+const MIN_NOTES=[
+  {lat:23.7,lon:-47.4,r:25,t:'Aristarchus crater is one of the youngest large craters on the near side and one of the brightest spots on the Moon. Its fresh rock reads strongly blue.'},
+  {lat:-43.3,lon:-11.2,r:50,t:'Tycho is about 108 million years old (dated from Apollo 17 samples of its rays). Its rock and rays are still fresh, so they read blue-white.'},
+  {lat:9.6,lon:-20.1,r:50,t:'Copernicus is about 800 million years old. Space weathering is slowly darkening and reddening its rays.'},
+  {lat:20.19,lon:30.77,r:30,t:'Apollo 17 valley. The lava here is titanium-rich (8–13% in the samples), but this reading misses it: the valley is only about 7 km wide, so a 30 km reading is mostly bright mountain, and the floor is dusted with dark volcanic glass. Harrison Schmitt found orange glass beads here at Shorty crater.'},
+  {lat:26.13,lon:3.63,r:30,t:'Apollo 15 site, at the foot of the Apennine mountains, which blur this reading. The lava is titanium-poor, and the crew found green volcanic glass from deep in the mantle.'},
+  {lat:-41.64,lon:-153.99,r:40,t:'Chang\'e 6 site (2024), the first samples from the far side. Its lava is titanium-poor and about 2.8 billion years old.'},
+  {lat:0.67,lon:23.47,r:40,t:'Apollo 11 site. Its rocks are about 10–12% titanium oxide, which is why Mare Tranquillitatis reads blue.'},
+  {lat:7.4,lon:-59.0,r:40,t:'Reiner Gamma, a lunar swirl. A patch of magnetised crust is thought to deflect the solar wind, so the soil here stays brighter and less weathered than its surroundings.'},
+  {lat:26,lon:-51,r:130,t:'Aristarchus Plateau: blanketed in dark volcanic glass from ancient fire fountains, which reads orange-red in colour images.'},
+  {lat:20.0,lon:10.5,r:60,t:'Sulpicius Gallus: dark volcanic ash (glass beads) along the edge of Mare Serenitatis.'}];
+function minClass(r){
+  if(r.Lc>=0.40)return 'fresh';
+  if(r.Lm>=0.18)return r.sm>-0.06?'hlfresh':'hl';
+  if(r.Lm>=0.13)return 'mixed';
+  return r.sm>-0.08?'hiTi':r.sm>-0.115?'midTi':'loTi'}
+function minHTML(lat,lon){
+  if(Math.abs(lat)>72)return '<h3>Colour reading</h3><p class="note">The colour map isn\'t reliable this close to the poles, where low sunlight and gaps in the camera data leave it patchy, so there\'s no reading here.</p>';
+  const r=minSample(lat,lon),k=minClass(r),c=MIN_CLASS[k],{lo,mid,hi}=MINPX;
+  const sv=k==='fresh'?r.sc:r.sm,pos=clamp((sv-lo)/(hi-lo),0,1)*100,midp=clamp((mid-lo)/(hi-lo),0,1)*100;
+  const word=sv>mid+0.02?'bluer than average':sv<mid-0.02?'redder than average':'close to the Moon\'s average';
+  const note=MIN_NOTES.find(n=>angDist(lat,lon,n.lat,n.lon)*R_KM<=n.r);
+  return `<h3>Colour reading</h3><div class="minread"><i style="background:${c.sw}"></i><div><b>${c.name}</b><br><span class="note">${c.ti}</span></div></div>
+  <p>${c.txt}</p>
+  <div class="lab" style="margin:6px 0 2px">Colour here: ${word}</div>
+  <div style="position:relative;height:10px;border-radius:5px;background:linear-gradient(90deg,#9d5a2c,#8a8580 ${midp.toFixed(0)}%,#4b6fb0)"><span style="position:absolute;left:${pos.toFixed(1)}%;top:-3px;width:3px;height:16px;margin-left:-1.5px;background:#fff;border-radius:2px;box-shadow:0 0 0 1px #000"></span></div>
+  <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--mute);margin:2px 0 10px"><span>reddest 1% of the Moon</span><span>bluest 1%</span></div>
+  ${note?`<p class="note" style="margin-top:8px">${note.t}</p>`:''}
+  <p class="note">Read from colour and brightness alone, over about 30 km. Checked against the eight places lava samples have come from (Apollo, Luna, Chang'e), it agrees at six. The two misses, Apollo 15 and 17, landed on purpose where lava meets mountains, and a 30 km reading blends the two.</p>`}
+
+/* ---------- installable app ---------- */
+// The offline worker only runs when Luna is its own page on https (or localhost): not inside the claude.ai frame, not from a file.
+let installEvt=null;const APP={standalone:matchMedia('(display-mode: standalone)').matches||navigator.standalone===true,offline:false};
+if('serviceWorker' in navigator&&window.isSecureContext&&location.protocol!=='file:'&&window.top===window&&!window.LUNA_ASSETS){
+  addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{APP.offline=true;appBox()}).catch(()=>{}))}
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;appBox()});
+addEventListener('appinstalled',()=>{installEvt=null;APP.standalone=true;appBox()});
+function appBoxHTML(){
+  if(APP.standalone)return '<p class="note">Running as an installed app. Everything except the high-detail maps works offline; those are saved once you\'ve used them.</p>';
+  if(installEvt)return '<button class="btn pri" id="installBtn" style="width:100%;margin:2px 0 6px">Install Luna as an app</button><p class="note" style="margin-top:0">Adds Luna to your home screen or app launcher, opens full screen, and works offline (about 18 MB saved).</p>';
+  if(APP.offline)return '<p class="note">Saved for offline use. To install it as an app, use your browser\'s menu: <b>Install app</b> or <b>Add to Home screen</b>.</p>';
+  return ''}
+function appBox(){const el=document.getElementById('appBox');if(!el)return;el.innerHTML=appBoxHTML();
+  const b=document.getElementById('installBtn');if(b)b.onclick=async()=>{const e=installEvt;if(!e)return;installEvt=null;e.prompt();await e.userChoice.catch(()=>{});appBox()}}
+
+function aboutHTML(){setTimeout(appBox,0);return `<h2>The Moon, by the numbers</h2><p class="en">Luna · Earth's only natural satellite</p><div id="appBox"></div>
+<table>
+<tr><td>Diameter</td><td>3,474.8 km (27% of Earth's)</td></tr><tr><td>Mass</td><td>1/81 of Earth</td></tr>
+<tr><td>Surface gravity</td><td>1.62 m/s² (about 1/6 g)</td></tr><tr><td>Mean distance</td><td>384,400 km</td></tr>
+<tr><td>Orbit (vs stars)</td><td>27.3 days</td></tr><tr><td>Phase cycle / lunar day</td><td>29.5 days</td></tr>
+<tr><td>Reflectivity (albedo)</td><td>≈ 0.12</td></tr><tr><td>Equator temperature</td><td>≈ +120 °C to −170 °C</td></tr>
+<tr><td>Oldest dated crystals</td><td>≈ 4.46 billion years</td></tr><tr><td>Moving away</td><td>3.8 cm per year</td></tr></table>
+<details open><summary>What its rocks say about its history with Earth</summary>
+<ul><li><b>Small core.</b> The Moon's iron core is only about a fifth of its radius (Earth's is over half). It was built mostly from rocky mantle-like material, which fits a giant impact that blasted out the outer layers of planets.</li>
+<li><b>Isotopic twin.</b> Oxygen, titanium and chromium isotopes in Moon rocks match Earth's almost exactly, while Mars and most meteorites differ. Either Theia was a close neighbour with similar ingredients (a November 2025 iron-isotope study argues this), or the material mixed thoroughly, or most of the Moon came from Earth.</li>
+<li><b>Baked dry.</b> Moon rocks are short of easily evaporated elements, and their zinc and potassium are skewed toward heavier isotopes, the fingerprint of material that was once extremely hot and partly vaporised.</li>
+<li><b>A magma ocean.</b> The bright highlands are anorthosite, a rock of light feldspar crystals that floated to the top of a global ocean of molten rock. Only a fast, energetic formation melts a whole moon.</li></ul>
+<p class="note">The open question isn't <em>whether</em> a giant impact made the Moon but how. Debris disk over months to a century, or an intact moon flung into orbit within hours? That's Phase 3 of this lab.</p></details>
+<details><summary>Near side vs far side</summary><p>The side facing Earth is about one-third dark maria; the far side is almost all bright, cratered highland. The far-side crust is much thicker, so magma rarely reached the surface. Why it's lopsided is still debated: heat from the young, glowing Earth, a second small moon splatting onto the far side, and the after-effects of the South Pole–Aitken impact have all been proposed.</p>
+<p>The far side isn't the "dark side". It gets the same sunlight; at new Moon it's in full day.</p></details>
+<details><summary>Why it looks so bright</summary><p>It doesn't reflect well: about 12% of sunlight, similar to old asphalt. It looks brilliant because it sits against black sky and our eyes adapt. And its soil is a jumble of grains and pores: when the Sun is directly behind you, every grain hides its own shadow, so the full Moon is roughly ten times brighter than a half Moon, not twice. The Sunlight tab shows this live.</p></details>
+<details><summary>How it keeps from falling (explore it in the Orbit chapter)</summary><p>Douglas Adams' trick for flying, throwing yourself at the ground and missing, is exactly what an orbit is. The Moon falls toward Earth about 1.4 mm every second, while moving sideways fast enough that the ground curves away. But the sword isn't dropping: tides are pushing the Moon outward 3.8 cm a year. The real catch is that total solar eclipses, which need the Moon to just cover the Sun, are a temporary coincidence on geological timescales.</p></details>
+<details><summary>Data and accuracy</summary><ul>
+<li>Colour: NASA's CGI Moon Kit mosaic of Lunar Reconnaissance Orbiter Wide Angle Camera images (8192×4096; ≈1.3 km/px at the equator in High detail).</li>
+<li>Shape and relief: LOLA laser altimeter grid at 16 pixels per degree (≈1.9 km/px), used for surface normals, true-scale displacement and cast shadows.</li>
+<li>Lighting: McEwen's lunar-Lambert photometric law plus an opposition-surge term, calibrated so a half Moon is ~8% as bright as full, matching measured values.</li>
+<li>Names: IAU Gazetteer. Landing coordinates: LROC surveys and mission releases; crash sites approximate.</li>
+<li>Tonight's Moon (View tab) uses the real phase, libration, the Sun's true height above the lunar equator and the Moon's tilt on the sky for any date and place. It agrees with the worked example in Meeus's <i>Astronomical Algorithms</i> to within 0.03°. The manual Sun slider keeps the Sun over the equator. Not modelled: detail finer than the data.</li></ul></details>`}
+$('#aboutBtn').onclick=()=>{if(S.chapter==='orbit'&&window.LunaOrbit)return window.LunaOrbit.about();if(S.chapter==='origin'&&window.LunaOrigin)return window.LunaOrigin.about();S.sel=null;moonU.selR.value=0;openInfo(aboutHTML())};
+/* ---------- Tonight's Moon: real phase, libration and orientation for a date and place ----------
+   Moon and Sun from the same low-precision lunar theory as the Orbit chapter (Meeus-style series). Libration and the
+   sub-solar point use Meeus, Astronomical Algorithms ch. 53 (optical libration); the lunar pole direction is the IAU
+   (Archinal et al. 2018) model with its two largest periodic terms. Topocentric parallax is included for altitude,
+   rise/set and the on-sky orientation. */
+const TN={on:false,ms:Date.now(),orient:'horizon',city:0,last:null,
+  cities:[['New York',40.71,-74.01],['Los Angeles',34.05,-118.24],['Chicago',41.88,-87.63],['Mexico City',19.43,-99.13],['São Paulo',-23.55,-46.63],['London',51.51,-0.13],
+    ['Lagos',6.52,3.38],['Cairo',30.04,31.24],['Mumbai',19.08,72.88],['Beijing',39.90,116.41],['Tokyo',35.68,139.69],['Sydney',-33.87,151.21]]};
+function tnEphem(ms){const d=(ms-Date.UTC(2000,0,1,12))/864e5,s=Math.sin,c=Math.cos;
+  const g=(357.529+0.98560028*d)*DEG,q=280.459+0.98564736*d,sunLam=q+1.915*s(g)+0.020*s(2*g),sunR=1.00014-0.01671*c(g)-0.00014*c(2*g);
+  const L=218.3164477+13.17639648*d,M=(134.9633964+13.06499295*d)*DEG,F=93.2720950+13.22935024*d,Fr=F*DEG,Ms=(357.5291092+0.98560028*d)*DEG,D=(297.8501921+12.19074912*d)*DEG;
+  const lam=L+6.288774*s(M)+1.274027*s(2*D-M)+0.658314*s(2*D)+0.213618*s(2*M)-0.185116*s(Ms)-0.114332*s(2*Fr)+0.058793*s(2*D-2*M)+0.057066*s(2*D-Ms-M)+0.053322*s(2*D+M)+0.045758*s(2*D-Ms)-0.040923*s(Ms-M)-0.034720*s(D)-0.030383*s(Ms+M);
+  const beta=5.128122*s(Fr)+0.280602*s(M+Fr)+0.277693*s(M-Fr)+0.173237*s(2*D-Fr)+0.055413*s(2*D-M+Fr)+0.046271*s(2*D-M-Fr)+0.032573*s(2*D+Fr)+0.017198*s(2*M+Fr);
+  const dist=385000.56-20905.355*c(M)-3699.111*c(2*D-M)-2955.968*c(2*D)-569.925*c(2*M)+48.888*c(Ms)+246.158*c(2*D-2*M)-152.138*c(2*D-Ms-M)-170.733*c(2*D+M)-204.586*c(2*D-Ms)-129.620*c(Ms-M)+108.743*c(D)+104.755*c(Ms+M);
+  return{d,sunLam,sunR,lam,beta,dist,F,node:125.0445-0.0529539*d}}
+const w180=a=>((a%360)+540)%360-180;
+function tnSeleno(lamDeg,betaDeg,node,F){const I=1.54242*DEG,W=(lamDeg-node)*DEG,b=betaDeg*DEG;
+  const A=Math.atan2(Math.sin(W)*Math.cos(b)*Math.cos(I)-Math.sin(b)*Math.sin(I),Math.cos(W)*Math.cos(b));
+  return{lon:w180(A/DEG-F),lat:Math.asin(-Math.sin(W)*Math.cos(b)*Math.sin(I)-Math.sin(b)*Math.cos(I))/DEG}}
+function tnSky(e,latD,lonD){ // topocentric direction to the Moon, zenith and local basis, in equatorial coordinates
+  const eps=(23.4393-4e-7*e.d)*DEG,l=e.lam*DEG,b=e.beta*DEG,x=Math.cos(b)*Math.cos(l),y=Math.cos(b)*Math.sin(l),z=Math.sin(b);
+  const m=[x,Math.cos(eps)*y-Math.sin(eps)*z,Math.sin(eps)*y+Math.cos(eps)*z];
+  const th=(280.46061837+360.98564736629*e.d+lonD)*DEG,f=latD*DEG,zen=[Math.cos(f)*Math.cos(th),Math.cos(f)*Math.sin(th),Math.sin(f)];
+  const k=6371/e.dist,mt0=[m[0]-k*zen[0],m[1]-k*zen[1],m[2]-k*zen[2]],n=Math.hypot(...mt0),mt=mt0.map(v=>v/n);
+  return{m,mt,zen,eps}}
+const dot3=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross3=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm3=a=>{const n=Math.hypot(...a)||1;return a.map(v=>v/n)};
+const perp3=(v,m)=>{const k=dot3(v,m);return norm3([v[0]-k*m[0],v[1]-k*m[1],v[2]-k*m[2]])};
+function tnAlt(ms,latD,lonD){const e=tnEphem(ms),k=tnSky(e,latD,lonD);return Math.asin(dot3(k.mt,k.zen))/DEG}
+function tonight(ms,city){
+  const [name,latD,lonD]=city,e=tnEphem(ms),k=tnSky(e,latD,lonD);
+  const subE=tnSeleno(e.lam,e.beta,e.node,e.F);
+  const ratio=e.dist/(e.sunR*149597870.7),lamH=e.sunLam+180+ratio*57.296*Math.cos(e.beta*DEG)*Math.sin((e.sunLam-e.lam)*DEG),betaH=ratio*e.beta;
+  const subS=tnSeleno(lamH,betaH,e.node,e.F);
+  // lunar north pole (IAU) and the position angle of the Moon's axis on the sky
+  const T=e.d/36525,E1=(125.045-0.0529921*e.d)*DEG,E2=(250.089-0.1059842*e.d)*DEG;
+  const ap=(269.9949+0.0031*T-3.8787*Math.sin(E1)-0.1204*Math.sin(E2))*DEG,dp=(66.5392+0.0130*T+1.5419*Math.cos(E1)+0.0239*Math.cos(E2))*DEG;
+  const pole=[Math.cos(dp)*Math.cos(ap),Math.cos(dp)*Math.sin(ap),Math.sin(dp)];
+  const upSky=perp3([0,0,1],k.mt),upHor=perp3(k.zen,k.mt),pp=perp3(pole,k.mt);
+  const angFrom=up=>{const right=norm3(cross3(k.mt,up));return Math.atan2(-dot3(pp,right),dot3(pp,up))};
+  const paSky=angFrom(upSky),paHor=angFrom(upHor);
+  // phase
+  const psi=Math.acos(Math.cos(e.beta*DEG)*Math.cos((e.lam-e.sunLam)*DEG)),Rs=e.sunR*149597870.7,iang=Math.atan2(Rs*Math.sin(psi),e.dist-Rs*Math.cos(psi));
+  const frac=(1+Math.cos(iang))/2,elong=((e.lam-e.sunLam)%360+360)%360,waxing=elong<180,age=elong/360*29.530589;
+  const pct=Math.round(frac*100),phaseText=pct>=99?'Full Moon':pct<=1?'New Moon':Math.abs(pct-50)<=3?(waxing?'First quarter':'Last quarter'):`${waxing?'Waxing':'Waning'} ${pct>50?'gibbous':'crescent'}`;
+  // where it is in that sky, and the next rise and set
+  const alt=Math.asin(dot3(k.mt,k.zen))/DEG,north=perp3([0,0,1],k.zen),east=cross3(north,k.zen),az=(Math.atan2(dot3(k.mt,east),dot3(k.mt,north))/DEG+360)%360;
+  const dirs=['north','north-east','east','south-east','south','south-west','west','north-west'],compass=dirs[Math.round(az/45)%8];
+  const h0=-0.83,step=6*6e4;let rise=null,set=null,prev=tnAlt(ms,latD,lonD)-h0;
+  for(let t=ms+step;t<ms+36*36e5&&(!rise||!set);t+=step){const a=tnAlt(t,latD,lonD)-h0;
+    if(prev<0&&a>=0&&!rise)rise=t-step*a/(a-prev);if(prev>=0&&a<0&&!set)set=t-step*a/(a-prev);prev=a}
+  return{name,subE,subS,paSky,paHor,frac,phaseText,waxing,age,alt,az,compass,rise,set,dist:e.dist}}
+function tnTime(t){return t?new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+(new Date(t).toDateString()!==new Date(TN.ms).toDateString()?' tomorrow':''):'not within 36 h'}
+function applyTonight(){
+  const city=TN.city===-1&&TN.mine?TN.mine:TN.cities[TN.city]||TN.cities[0],r=tonight(TN.ms,city);TN.last=r;TN.on=true;
+  S.sun=r.subS.lon;S.sunLat=r.subS.lat;S.headlight=false;S.anim=false;setAnimBtn();$('#sun').value=Math.round(r.subS.lon);
+  moonU.earthDir.value.copy(frameAt(r.subE.lat,r.subE.lon).T);
+  enterTele({lat:r.subE.lat,lon:r.subE.lon,head:TN.orient==='sky'?r.paSky:r.paHor,r:r.dist/R_KM-1});
+  updateSun();
+  const when=new Date(TN.ms),now=Math.abs(TN.ms-Date.now())<9e4;
+  const libE=r.subE.lon>=0?`${r.subE.lon.toFixed(1)}° east`:`${(-r.subE.lon).toFixed(1)}° west`,libN=r.subE.lat>=0?`${r.subE.lat.toFixed(1)}° north`:`${(-r.subE.lat).toFixed(1)}° south`;
+  $('#tnInfo').innerHTML=`<b>${r.phaseText}</b>, ${Math.round(r.frac*100)}% lit, about ${r.age.toFixed(1)} days after new Moon · ${Math.round(r.dist).toLocaleString()} km away<br>`+
+    `${now?'Right now':when.toLocaleString([],{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} from ${esc(r.name)}: `+
+    (r.alt>-0.83?`up, ${Math.round(r.alt)}° above the ${r.compass} horizon. Sets ${tnTime(r.set)}.`:`below the horizon. Rises ${tnTime(r.rise)} in your time zone.`)+
+    `<br>Libration: we're seeing ${libE} and ${libN} of the usual centre.`;
+  $('#tnBox').style.display='';
+}
+TN.cities.forEach((c,i)=>{const o=document.createElement('option');o.value=i;o.textContent=c[0];$('#tnCity').appendChild(o)});
+$('#tonightBtn').onclick=()=>{TN.ms=Date.now();applyTonight();toast('The Moon as it is right now, as seen from '+(TN.city===-1?'your location':TN.cities[TN.city][0]))};
+$$('#tnStep button').forEach(b=>b.onclick=()=>{const m=+b.dataset.tn;TN.ms=m?TN.ms+m*6e4:Date.now();applyTonight()});
+$('#tnCity').onchange=e=>{TN.city=+e.target.value;applyTonight()};
+$$('#tnOrient button').forEach(b=>b.onclick=()=>{TN.orient=b.dataset.v;segSet('#tnOrient',TN.orient);applyTonight()});
+$('#tnLoc').onclick=()=>{if(!navigator.geolocation){toast('This browser cannot share your location here.');return}
+  navigator.geolocation.getCurrentPosition(p=>{TN.mine=['your location',p.coords.latitude,p.coords.longitude];TN.city=-1;
+    let o=$('#tnCity option[value="-1"]');if(!o){o=document.createElement('option');o.value=-1;o.textContent='My location';$('#tnCity').prepend(o)}$('#tnCity').value=-1;applyTonight()},
+    ()=>toast('Location not available here. Pick the nearest city instead.'),{timeout:8000})};
+/* ---------- chapters ---------- */
+S.chapter='atlas';
+window.LunaUI={openInfo,closeInfo,toast,esc};
+const ATLAS_EL=['#gl','#dock','#labels','#hud','#searchWrap','#scaleNote','#cmpLabels'];
+function loadScript(src){return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=src;sc.onload=res;sc.onerror=rej;document.body.appendChild(sc)})}
+const CHAPTERS={orbit:{api:'LunaOrbit',scripts:['astronomy.min.js','orbit.js'],optional:['astronomy.min.js'],msg:'orbit lab'},origin:{api:'LunaOrigin',scripts:['impact.js','origin.js'],msg:'impact lab'}};
+async function setChapter(c,tab){
+  if(c===S.chapter&&!tab)return;S.chapter=c;segSet('#chap',c);closeInfo();
+  for(const [k,v] of Object.entries(CHAPTERS))if(k!==c&&window[v.api])window[v.api].close();
+  if(CHAPTERS[c]){const ch=CHAPTERS[c];ATLAS_EL.forEach(q=>{const e=$(q);if(e)e.style.display='none'});
+    try{if(!window[ch.api]){toast('Loading the '+ch.msg+'…',1500);for(const sc of ch.scripts)await(ch.optional&&ch.optional.includes(sc)?loadScript(sc).catch(()=>{}):loadScript(sc))}await window[ch.api].open(tab)}
+    catch(e){console.error(e);toast('Could not load the '+ch.msg+'. Check your connection and try again.');setChapter('atlas')}}
+  else{ATLAS_EL.forEach(q=>{const e=$(q);if(e)e.style.display=''});resize();S.dirty=true;try{history.replaceState(null,'','#atlas')}catch(e){}}
+}
+$$('#chap button').forEach(b=>b.onclick=()=>setChapter(b.dataset.v));
+
+/* ---------- controls ---------- */
+$$('#tabs button').forEach(b=>b.onclick=()=>{$$('#tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));$$('.pane').forEach(p=>p.classList.toggle('on',p.id===b.dataset.pane));expandDock(true)});
+function expandDock(open){const d=$('#dock');d.classList.toggle('min',!open);$('#dockToggle').textContent=open?'Hide controls':'Show controls';$('#dockToggle').setAttribute('aria-expanded',open);setDockH()}
+$('#dockToggle').onclick=()=>expandDock($('#dock').classList.contains('min'));
+function setDockH(){document.documentElement.style.setProperty('--dockH',$('#dock').offsetHeight+'px')}
+function segSet(id,v){$$(id+' button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v==String(v)))}
+const MODE_NOTES=['Real NASA imagery lit by a model of how lunar soil actually scatters sunlight.',
+ 'Brightness as rock type, evenly lit. Dark blue = iron-rich volcanic basalt (the maria). Tan = feldspar-rich ancient crust (the highlands). Near-white = fresh rock dug up by young impacts.',
+ 'LOLA laser-altimeter heights, evenly lit. Find the South Pole–Aitken basin (the deep blue bowl on the far side) and the high far-side highlands (orange to white).',
+ 'The Moon\'s faint natural colours, boosted from the Lunar Reconnaissance Orbiter\'s red and blue camera bands. It\'s the same trick as "mineral Moon" photos. Tap anywhere for a colour reading.'];
+function setMode(m){S.mode=m;moonU.viewMode.value=m;segSet('#segMode',m);$('#modeNote').textContent=MODE_NOTES[m];$('#topoLegend').style.display=m===2?'block':'none';$('#minLegend').style.display=m===3?'block':'none';if(m===3)minPixels();S.dirty=true}
+$('#minK').oninput=e=>{const k=+e.target.value;moonU.minK.value=k;$('#minKV').textContent=k===1?'1× (no boost)':k+'×';S.dirty=true};
+$$('#segMode button').forEach(b=>b.onclick=()=>setMode(+b.dataset.v));
+$('#legendBar').style.background='linear-gradient(90deg,#211a54,#295ca8 20%,#389ea8 40%,#ccc76b 56%,#db803f 75%,#f7ede0)';
+$$('#segShade button').forEach(b=>b.onclick=()=>{S.shade=+b.dataset.v;moonU.shadeMode.value=S.shade;segSet('#segShade',S.shade);updateBright();S.dirty=true});
+$('#exag').oninput=e=>{S.exag=+e.target.value;moonU.exag.value=S.exag;$('#exagV').textContent=S.exag===1?'1× (true)':S.exag+'×';updateCamera()};
+$$('[data-go]').forEach(b=>b.onclick=()=>{if(S.cmp!=='off')setCompare('off');const g=b.dataset.go;
+  if(g==='tele')return enterTele();
+  if(g==='near')flyTo(0,0,fitR());if(g==='far')flyTo(0,180,fitR());if(g==='north')flyTo(90,0,1.9);if(g==='south')flyTo(-90,0,1.9)});
+function chip(id,key,fn){const b=$(id);b.onclick=()=>{S[key]=!S[key];b.setAttribute('aria-pressed',S[key]);fn&&fn();S.dirty=true}}
+chip('#tShadow','shadows',()=>moonU.shadowsOn.value=S.shadows?1:0);
+chip('#tAuto','auto',()=>updateExposure());
+chip('#tEarthshine','earthshine',()=>updateSun());
+chip('#tStars','stars',()=>stars.visible=S.stars);
+S.night=false;chip('#tNight','night',()=>{moonU.nightLight.value=S.night?1:0});
+S.synth=false;chip('#tSynth','synth',()=>{moonU.synthOn.value=S.synth?1:0;showCoords()});
+$$('#layerChips .chip').forEach(b=>b.onclick=()=>{const l=b.dataset.l;if(l==='grid'){S.grid=!S.grid;moonU.gridOn.value=S.grid?1:0;b.setAttribute('aria-pressed',S.grid)}else{S.layers[l]=!S.layers[l];b.setAttribute('aria-pressed',S.layers[l])}S.dirty=true});
+
+function phaseName(a){const x=Math.abs(a);const wx=a>0?'Waxing':'Waning';
+  if(x<8)return'Full Moon: the whole near side is lit.';if(x>172)return'New Moon: the far side is in full daylight and the near side is dark.';
+  if(x>=82&&x<=98)return(a>0?'First':'Last')+' quarter: half the near side lit.';return x<90?`${wx} gibbous`:`${wx} crescent`}
+function setSun(v){S.sun=v;S.sunLat=0;S.headlight=false;TN.on=false;$('#sun').value=Math.round(v);updateSun()}
+$('#sun').oninput=e=>{S.anim=false;setAnimBtn();setSun(+e.target.value)};
+$$('[data-sun]').forEach(b=>b.onclick=()=>{S.anim=false;setAnimBtn();setSun(+b.dataset.sun)});
+$('#headlight').onclick=()=>{S.anim=false;setAnimBtn();S.headlight=true;updateSun();toast('Sun directly behind you: shadows vanish, and up close you can see the bright halo of the opposition surge around the point opposite the Sun')};
+$('#teleBtn').onclick=()=>enterTele();
+$('#animDay').onclick=()=>{S.anim=!S.anim;S.headlight=false;setAnimBtn()};
+function setAnimBtn(){$('#animDay').textContent=S.anim?'Pause':'Play a lunar day'}
+function stopAnimIfNav(){}
+function updateSun(){
+  let L;
+  if(S.headlight){L=cam.position.clone().normalize();const ll=v2ll(L);S.sun=ll.lon;$('#sun').value=Math.round(ll.lon)}
+  else L=frameAt(S.sunLat||0,S.sun).T;
+  moonU.sunDir.value.copy(L);
+  const a=S.sun;$('#sunV').textContent=`${Math.abs(Math.round(a))}°${a>=0?'E':'W'}`;
+  $('#phaseName').textContent=S.headlight?'Sun directly behind your viewpoint.':TN.on&&TN.last?TN.last.phaseText+' (the real Moon at the chosen moment)':phaseName(a)+' (as seen from Earth)';
+  const earthLit=(1-Math.cos(a*DEG))/2; // fraction of Earth's disc lit, seen from the Moon
+  moonU.earthPhase.value=earthLit;moonU.earthshine.value=S.earthshine?0.03:0.00018;
+  sunSprite.position.copy(cam.position).addScaledVector(L,1500);
+  updateBright();updateExposure();S.dirty=true;
+}
+// disc-integrated brightness, real-soil model vs simple matte ball, as seen from Earth
+const DISC=(()=>{const p=[];for(let i=0;i<1600;i++){const u=Math.random()*2-1,a=Math.random()*Math.PI*2,s=Math.sqrt(1-u*u),x=s*Math.cos(a),y=u,z=s*Math.sin(a);if(x>0)p.push([x,y,z])}return p})();
+function discBright(gdeg,lunar){const g=gdeg*DEG,L=[Math.cos(g),0,-Math.sin(g)];let s=0;
+  const Lg=clamp(1-0.019*gdeg+2.42e-4*gdeg**2-1.46e-6*gdeg**3,0,1),B=1+0.8/(1+Math.tan(Math.min(g,3)/2)/0.05),P=Math.exp(-0.4*g);
+  for(const n of DISC){const mu=n[0],mu0=Math.max(n[0]*L[0]+n[2]*L[2],0);if(!mu0)continue;s+=lunar?(Lg*2*mu0/(mu0+mu)+(1-Lg)*mu0)*B*P*mu:mu0*mu}return s}
+const FULL_L=discBright(1.5,true),FULL_B=discBright(1.5,false);
+function updateBright(){const g=Math.abs(S.sun);const real=discBright(Math.max(g,1.5),true)/FULL_L*100,matte=discBright(Math.max(g,1.5),false)/FULL_B*100;
+  const lit=(1+Math.cos(g*DEG))/2*100;const f=v=>v>=10?v.toFixed(0)+'%':v>=1?v.toFixed(1)+'%':v.toFixed(2)+'%';
+  $('#brightRO').innerHTML=`<span>Disc lit, seen from Earth</span><span>${f(lit)}</span><span>Brightness vs full (lunar soil)</span><span>${f(real)}</span><span>…if it were a plain matte ball</span><span>${f(matte)}</span>`}
+function updateExposure(){
+  if(!S.auto){moonU.exposure.value=1.9;S.dirty=true;return}
+  // find the brightest radiance visible from the camera and expose so it lands near the top of the curve
+  const C=cam.position.clone(),L=moonU.sunDir.value;let mx=1e-4;
+  const T=S.cmp==='off'?rig.T:C.clone().normalize(),spread=Math.min(1.6,Math.sqrt(Math.max(C.lengthSq()-1,1e-6))*1.1);
+  for(let i=0;i<500;i++){const n=new THREE.Vector3().randomDirection().multiplyScalar(spread*Math.random()).add(T).normalize();if(n.dot(C)<=1)continue;const V=C.clone().sub(n).normalize(),mg=n.dot(L);if(mg<=0)continue;const mu0=Math.min(1,Math.sin(Math.asin(mg)+0.42)),mu=Math.max(n.dot(V),0.05);
+    const g=Math.acos(clamp(L.dot(V),-1,1)),gd=g/DEG,Lg=clamp(1-0.019*gd+2.42e-4*gd*gd-1.46e-6*gd**3,0,1);
+    const r=S.shade?mu0*1.8:(Lg*2*mu0/(mu0+mu+1e-4)+(1-Lg)*mu0)*(1+0.8/(1+Math.tan(Math.min(g,3)/2)/0.05))*Math.exp(-0.4*g);if(r>mx)mx=r}
+  const ex=clamp(0.95/(mx*0.42),0.6,14),old=moonU.exposure.value;moonU.exposure.value=ex;if(Math.abs(ex-old)/old>0.02)S.dirty=true}
+
+/* ---------- compare ---------- */
+const RATIOS=[['Earth','Moon',6371,1737.4,true],['Pluto (dwarf)','Charon',1188.3,606],['Neptune','Triton',24622,1353.4],['Saturn','Titan',58232,2574.7],['Jupiter','Ganymede',69911,2634.1],['Uranus','Titania',25362,788.4],['Mars','Phobos',3389.5,11.1]];
+$('#ratios').innerHTML=RATIOS.map(([p,m,rp,rm,me])=>{const k=rm/rp,s=Math.max(60*k,1.2);return`<div class="ratio${me?' me':''}"><div class="nm">${esc(m)}<small>${esc(p)} · ${(k*100).toFixed(k<0.01?2:1)}% of width</small></div><div class="pair"><div class="host"></div><div class="moon" style="width:${s.toFixed(1)}px;height:${s.toFixed(1)}px"></div></div></div>`}).join('');
+function setCompare(m){S.cmp=m;closeInfo();const note=$('#scaleNote');
+  exitTele(false);distLine.visible=m==='dist';
+  if(m==='off'){earthFg.visible=false;earthBg.visible=true;note.classList.remove('show');updateCamera();return}
+  earthBg.visible=false;earthFg.visible=true;
+  const port=innerWidth<innerHeight;
+  if(m==='side'){const g=1+0.9+EARTH_R;if(port){earthFg.position.set(0,g,0);rig.cmp.center.set(0,g/2-0.6,0)}else{earthFg.position.set(g,0,0);rig.cmp.center.set(g/2,0,0)}rig.cmp.dist=port?27:16;rig.cmp.yaw=port?0:0.25;rig.cmp.pitch=port?0:0.12;
+    note.innerHTML='';note.classList.remove('show')}
+  else{earthFg.position.set(EARTH_D,0,0);const wide=innerWidth>760;rig.cmp.center.set(port?95:wide?EARTH_D*0.2:EARTH_D/2,0,0);rig.cmp.dist=port?440:wide?380:Math.max(330,330*0.62/(innerWidth/innerHeight));rig.cmp.yaw=0;rig.cmp.pitch=port?0:0.12;
+    note.innerHTML=`384,400 km<div>About 30 Earths would fit in the gap. At average distance, all the other planets lined up side by side would just squeeze in too.</div>`;note.classList.add('show')}
+  S.anim=false;setAnimBtn();setSun(-55);updateCamera()}
+$$('[data-cmp]').forEach(b=>b.onclick=()=>setCompare(b.dataset.cmp));
+
+function updateCmpLabels(){const box=$('#cmpLabels');box.classList.toggle('show',S.cmp!=='off');if(S.cmp==='off')return;
+  const down=new THREE.Vector3(0,1,0).applyQuaternion(cam.quaternion).negate();
+  const place=(el,pos,r)=>{const top=pos.clone().addScaledVector(down,r*1.12).project(cam);const c=pos.clone().project(cam);
+    const x=(c.x+1)/2*innerWidth,y=Math.max((1-top.y)/2*innerHeight,(1-c.y)/2*innerHeight+14);el.style.transform=`translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translateX(-50%)`};
+  place($('#cmpMoon'),new THREE.Vector3(0,0,0),1);place($('#cmpEarth'),earthFg.position,EARTH_R)}
+/* ---------- search ---------- */
+const sIn=$('#search'),sOut=$('#results');let hits=[],hiIdx=-1;
+function doSearch(){const q=sIn.value.trim().toLowerCase();if(!q){sOut.classList.remove('show');return}
+  const all=[...FEATS.map(f=>({...f,isSite:false})),...SITES.map(s=>({...s,isSite:true}))];
+  hits=all.filter(x=>(x.name+' '+(x.en||'')+' '+(x.who||'')).toLowerCase().includes(q)).slice(0,12);hiIdx=-1;
+  sOut.innerHTML=hits.length?hits.map((h,i)=>`<button data-i="${i}" role="option"><span>${esc(h.name)}</span><small>${h.isSite?esc(h.date.slice(-4)):esc(h.en||TYPE_LABEL[h.type])}</small></button>`).join(''):'<div class="note" style="padding:8px">No match in this atlas.</div>';
+  sOut.classList.add('show');sOut.querySelectorAll('button').forEach(b=>b.onclick=()=>choose(+b.dataset.i))}
+function choose(i){const h=hits[i];if(!h)return;sOut.classList.remove('show');sIn.value='';sIn.blur();select(h)}
+sIn.addEventListener('input',doSearch);
+sIn.addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();hiIdx=clamp(hiIdx+(e.key==='ArrowDown'?1:-1),0,hits.length-1);sOut.querySelectorAll('button').forEach((b,i)=>b.classList.toggle('hi',i===hiIdx))}
+  if(e.key==='Enter')choose(Math.max(hiIdx,0));if(e.key==='Escape'){sOut.classList.remove('show');sIn.blur()}});
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('#searchWrap'))sOut.classList.remove('show')});
+
+/* ---------- HUD ---------- */
+function showCoords(){if(S.cmp!=='off'){$('#coords').innerHTML='Size comparison: drag to orbit, pinch or scroll to zoom';return}
+  const c={lat:rig.lat,lon:rig.lon},alt=(cam.position.length()-1)*R_KM,res=S.quality==='hd'?1.3:2.7;
+  const p=hoverLL||c;$('#coords').innerHTML=`<b>${hoverLL?'Pointer':'Centre'}</b> ${fmtLat(p.lat)} ${fmtLon(p.lon)} · ${elevStr(p.lat,p.lon)}<br>Altitude ${fmtKm(alt)} · imagery ≈ ${res} km/px${alt<120?(S.synth?' · finer detail synthetic':' (data limit)'):''}`}
+
+/* ---------- quality ---------- */
+let texStd=null,texHD=null,COLOR_BYTES=null;
+async function setQuality(q){segSet('#segQ',q);
+  if(q==='hd'&&!texHD){$('#qNote').textContent='Loading 8K colour and full-resolution relief…';
+    try{const [c,rw,re]=await Promise.all([fetchBytes('color_8k.jpg',()=>{}),fetchBytes('relief_hd_w.webp',()=>{}),fetchBytes('relief_hd_e.webp',()=>{})]);
+      const [bw,be]=await Promise.all([createImageBitmap(new Blob([rw],{type:'image/webp'})),createImageBitmap(new Blob([re],{type:'image/webp'}))]);
+      const cv=document.createElement('canvas');cv.width=bw.width+be.width;cv.height=bw.height;const cx=cv.getContext('2d');cx.drawImage(bw,0,0);cx.drawImage(be,bw.width,0);bw.close();be.close();
+      texHD={c:prep(await texFrom(c)),r:prep(new THREE.CanvasTexture(cv)),w:cv.width}}
+    catch(e){$('#qNote').textContent='Could not load the high-detail maps.';segSet('#segQ',S.quality);return}}
+  S.quality=q;const t=q==='hd'?texHD:texStd;moonU.colorMap.value=t.c;moonU.reliefMap.value=t.r;moonU.texW.value=t.w;
+  moonU.colSize.value.set(q==='hd'?8192:4096,q==='hd'?4096:2048);moonU.relSize.value.set(t.w,t.w/2);buildMoon(q==='hd'?720:384);
+  $('#qNote').textContent=q==='hd'?'High: 8K colour (≈1.3 km/px) and full-resolution LOLA relief (≈1.9 km/px).':'Standard: colour ≈ 2.7 km per pixel. High loads the 8K map (≈ 1.3 km/px, ~30 MB more).';
+  showCoords();S.dirty=true}
+$$('#segQ button').forEach(b=>b.onclick=()=>setQuality(b.dataset.v));
+function prep(t){t.wrapS=THREE.RepeatWrapping;t.anisotropy=Math.min(8,maxAniso);t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;t.needsUpdate=true;return t}
+
+/* ---------- site list ---------- */
+function buildSiteList(){$('#siteList').innerHTML=SITES.map((s,i)=>`<button class="chip" data-s="${i}" aria-pressed="false">${esc(s.name.split(' / ')[0])}</button>`).join('');
+  $$('#siteList .chip').forEach(b=>b.onclick=()=>select({...SITES[+b.dataset.s],isSite:true}))}
+
+/* ---------- loop ---------- */
+function resize(){renderer.setSize(innerWidth,innerHeight,false);updateCamera();setDockH()}
+addEventListener('resize',resize);
+let lastT=performance.now(),camMoved=0;
+function frame(now){
+  const dt=Math.min(now-lastT,100);lastT=now;
+  if(S.chapter!=='atlas'){requestAnimationFrame(frame);return}
+  if(fly)stepFly(now);
+  if(spin&&!ptrs.size)stepSpin(dt);
+  if(S.anim){S.sun-=dt/1000*6;if(S.sun<-180)S.sun+=360;$('#sun').value=Math.round(S.sun);updateSun()}
+  if(S.headlight)updateSun();
+  if(S.dirty){
+    renderer.clear();renderer.render(bg,bgCam);renderer.clearDepth();renderer.render(scene,cam);
+    updateLabels();updateCmpLabels();showCoords();S.dirty=false;
+  }
+  if(S.auto&&now-camMoved>150){camMoved=now;updateExposure()}
+  requestAnimationFrame(frame);
+}
+
+/* ---------- boot ---------- */
+(async()=>{
+  try{
+    const sizes={c:1601702,r:13575460,h:1696409,e:384442};let got={c:0,r:0,h:0,e:0};const tot=Object.values(sizes).reduce((a,b)=>a+b,0);
+    const prog=k=>(g)=>{got[k]=g;bar.style.width=(Object.values(got).reduce((a,b)=>a+b,0)/tot*100).toFixed(1)+'%'};
+    const [fj,sj,cb,rb,hb,eb]=await Promise.all([fetch('features.json').then(r=>r.json()),fetch('sites.json').then(r=>r.json()),
+      fetchBytes('color_4k.jpg',prog('c')),fetchBytes('relief_4k.webp',prog('r')),fetchBytes('height_1440.png',prog('h')),fetchBytes('earth_2k.jpg',prog('e'))]);
+    FEATS=fj;SITES=sj;COLOR_BYTES=cb;HGT=await decodeHeights(hb);msg.textContent='Preparing the globe…';
+    texStd={c:prep(await texFrom(cb)),r:prep(await texFrom(rb,'image/webp')),w:4096};earthU.map.value=await texFrom(eb);
+    moonU.colorMap.value=texStd.c;moonU.reliefMap.value=texStd.r;buildMoon(384);
+    rig.r=fitR();rig.lat=0;rig.lon=0;buildLabels();buildSiteList();resize();updateSun();updateBright();setMode(0);
+    if(innerWidth<760)expandDock(false);
+    requestAnimationFrame(t=>{lastT=t;frame(t)});
+    setTimeout(()=>$('#loader').classList.add('hide'),150);
+    if(location.hash.startsWith('#orbit'))setChapter('orbit',location.hash.slice(7)||undefined);
+    else if(location.hash.startsWith('#origin'))setChapter('origin',location.hash.slice(8)||undefined);
+  }catch(e){console.error(e);msg.textContent='Could not load the lunar maps. Reload to try again.'}
+})();
+}
+</script>
+</body>
+</html>
