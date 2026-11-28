@@ -2,13 +2,14 @@
 
    - On install it saves the page, the scripts and the standard maps (about 18 MB).
    - The high-detail maps (about 30 MB more) are saved the first time the HD setting loads them.
+   - Regional terrain (terrain/, about 25 MB in all) is saved tile by tile as you use it.
    - Code and data lists are fetched fresh when online and fall back to the saved copy offline,
      so updates arrive on the next visit.
    - Map images never change between releases, so they are served from the saved copy.
 
    VERSION is a hash of every file below, written by tools/stamp_sw.py. Run that before publishing:
    a new VERSION makes browsers replace the whole saved copy. */
-const VERSION = 'luna-5e61290a62d1';
+const VERSION = 'luna-5d7c18556ca6';
 const CORE = [
   './', 'index.html', 'manifest.webmanifest', 'three.min.js',
   'orbit.js', 'origin.js', 'impact.js', 'observer.js', 'astronomy.min.js', 'features.json', 'sites.json', 'stars.json',

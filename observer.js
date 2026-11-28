@@ -47,9 +47,38 @@ function skyAt(ms) { const g = topo(geom(ms)), F = O.frame; return { g, sun: alt
 
 /* ---------- skyline from LOLA heights ---------- */
 const NAZ = 720;
-// The height grid's top and bottom rows each describe a single point (the pole), so blend toward their mean there
+/* Finer terrain, loaded on demand: 30° tiles at 16 px/degree (about 1.9 km) round wherever you stand, and the full
+   64 px/degree (about 474 m) inside six hand-picked regions. Without them (offline single file) it falls back to the
+   Atlas's 7.6 km grid. */
+const TT = {}; let REGS = null, REG = null;
+async function loadTerrain(lat, lon) {
+  const keys = new Set(), lat0 = Math.max(-90, lat - 15), lat1 = Math.min(90, lat + 15), span = Math.abs(lat) + 15 > 80 ? 180 : Math.min(180, 15 / Math.cos(lat * DEG));
+  for (let la = Math.floor((lat0 + 90) / 30) * 30 - 90; la < lat1; la += 30)
+    for (let lo = lon - span; lo < lon + span + 30; lo += 30) keys.add(`${la}_${Math.floor((((lo % 360) + 360) % 360) / 30) * 30 % 360}`);
+  const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(url); return A.decodeHeights(await r.arrayBuffer()); };
+  await Promise.all([...keys].filter(k => !(k in TT)).map(k => get(`terrain/t16/${k}.png`).then(h => TT[k] = h, () => TT[k] = null)));
+  REG = null;
+  try {
+    if (!REGS) REGS = (await (await fetch('terrain/regions.json')).json()).regions;
+    const rg = REGS.find(r => lat > r.lat[0] + 0.3 && lat < r.lat[1] - 0.3 && w180(lon - r.lon[0]) > 0.3 && w180(lon - r.lon[1]) < -0.3);
+    if (rg) { if (!rg.data) rg.data = await get('terrain/' + rg.file); REG = rg; }
+  } catch (_) {}
+}
+function hT16(lat, lon) {
+  const x = (((lon % 360) + 360) % 360) * 16 - 0.5, y = clamp((90 - lat) * 16 - 0.5, 0, 2878.999), X = Math.floor(x), Y = Math.floor(y), fx = x - X, fy = y - Y;
+  const v = (xx, yy) => { xx = ((xx % 5760) + 5760) % 5760; const b = Math.floor(yy / 480), tile = TT[`${60 - b * 30}_${Math.floor(xx / 480) * 30}`]; return tile ? tile[(yy % 480) * 480 + xx % 480] : NaN; };
+  return (v(X, Y) * (1 - fx) + v(X + 1, Y) * fx) * (1 - fy) + (v(X, Y + 1) * (1 - fx) + v(X + 1, Y + 1) * fx) * fy;
+}
+function hBest(lat, lon) {
+  if (REG) { const r = REG, x = w180(lon - r.lon[0]) * 64 - 0.5, y = (r.lat[1] - lat) * 64 - 0.5;
+    if (x >= 0 && y >= 0 && x < r.w - 1 && y < r.h - 1) { const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, h = r.data, W = r.w;
+      return (h[j * W + i] * (1 - fx) + h[j * W + i + 1] * fx) * (1 - fy) + (h[(j + 1) * W + i] * (1 - fx) + h[(j + 1) * W + i + 1] * fx) * fy; } }
+  const t = hT16(lat, lon); return Number.isFinite(t) ? t : hCoarse(lat, lon);
+}
+const hAt = hBest;
+// The coarse grid's top and bottom rows each describe a single point (the pole), so blend toward their mean there
 let polarMean = null;
-function hAt(lat, lon) {
+function hCoarse(lat, lon) {
   if (!polarMean) { polarMean = [0, 0]; for (let k = 0; k < 144; k++) { polarMean[0] += A.heightAt(89.8, k * 2.5 - 180) / 144; polarMean[1] += A.heightAt(-89.8, k * 2.5 - 180) / 144; } }
   const h = A.heightAt(lat, lon), a = Math.abs(lat); if (a < 89.2) return h;
   return h + (polarMean[lat > 0 ? 0 : 1] - h) * Math.min((a - 89.2) / 0.6, 1);
@@ -373,7 +402,7 @@ function buildUI() {
     <p class="note" id="obExplain"></p>
     <p class="note"><b>Black sky at noon.</b> With no air to scatter sunlight, the sky stays black even when the Sun is up. The stars are still there, but the glare from sunlit ground hides them from eyes and cameras, which is why Apollo photos show none. Turn on "Stars in daylight" to see them anyway.</p>
     <p class="note"><b>A different pole star.</b> The Moon's axis is tilted only 1.5° to its orbit around the Sun, so its north pole points into Draco, not at Polaris. The stars circle that point once a month.</p>
-    <p class="note"><b>What's real here.</b> Positions of the Sun, Earth and stars come from the same lunar theory as Tonight's Moon, good to a fraction of a degree. The skyline is computed from LOLA laser heights on a grid about 7.6 km apart: big mountains and crater rims are real, small hills are not. The ground near your feet is invented texture, not data. Earth's clouds aren't shown. Stars: Yale Bright Star Catalogue.</p>
+    <p class="note"><b>What's real here.</b> Positions of the Sun, Earth and stars come from the same lunar theory as Tonight's Moon, good to a fraction of a degree. The skyline is computed from <span id="obTerrain">LOLA laser heights</span>: mountains and crater rims are real, but anything smaller than that spacing is smoothed away. The ground near your feet is invented texture, not data. Earth's clouds aren't shown. Stars: Yale Bright Star Catalogue.</p>
   </div>`;
   document.body.appendChild(dock);
   const toggle = open => { dock.classList.toggle('min', !open); $('#sdockToggle').textContent = open ? 'Hide controls' : 'Show controls'; $('#sdockToggle').setAttribute('aria-expanded', open); setH(); };
@@ -430,7 +459,11 @@ async function enter(bridge, opts) {
   if (!STARS) STARS = await (await fetch('stars.json')).json();
   if (!built) { build(); buildUI(); }
   O.lat = opts.lat; O.lon = opts.lon; O.name = opts.name || ''; O.ms = opts.ms || Date.now(); O.frame = frameAt(O.lat, O.lon); O.pathAt = -1e15; O.ev = null;
+  await loadTerrain(O.lat, O.lon);
   O.hor = computeHorizon(O.lat, O.lon); placeGround();
+  const fine = Object.values(TT).some(v => v);
+  O.terrainNote = REG ? `LOLA and Kaguya heights at about 474 m here (${REG.name}), and 1.9 km farther out` : fine ? 'LOLA and Kaguya heights at about 1.9 km' : 'LOLA heights on a grid about 7.6 km apart';
+  $('#obTerrain').textContent = O.terrainNote;
   $('#obWhere').textContent = O.name || 'this spot';
   $('#obCoords').textContent = `${Math.abs(O.lat).toFixed(2)}°${O.lat >= 0 ? 'N' : 'S'}, ${Math.abs(O.lon).toFixed(2)}°${O.lon >= 0 ? 'E' : 'W'} · elevation ${(O.hor.elev / 1000 >= 0 ? '+' : '−') + Math.abs(O.hor.elev / 1000).toFixed(1)} km (LOLA)`;
   for (const el of [$('#slabels'), $('#sdock'), $('#obsbar')]) el.style.display = '';
@@ -455,7 +488,7 @@ function about() {
   <li><b>Libration.</b> Over a month Earth traces a small loop, up to about 8° across, because the orbit is slightly oval and tilted.</li>
   <li><b>The long day.</b> A lunar day lasts 29.5 Earth days, about two weeks of sunlight followed by two weeks of night.</li>
   <li><b>Earth's phases.</b> Earth goes through phases opposite to the Moon's: full Earth at lunar midnight on the near side, when Earth is a lunar new Moon.</li></ul>
-  <p class="note">Positions: Meeus-style lunar theory, as in Tonight's Moon. Skyline: LOLA heights (about 7.6 km grid). Eclipse dates: Astronomy Engine. The ground near you is invented texture.</p>`);
+  <p class="note">Positions: Meeus-style lunar theory, as in Tonight's Moon. Skyline: ${O.terrainNote || 'LOLA heights'}. Eclipse dates: Astronomy Engine. The ground near you is invented texture.</p>`);
 }
 window.LunaObs = { enter, exit, about, get active() { return active; }, _O: O };
 })();

@@ -1,0 +1,113 @@
+{
+ "src": "SLDEM2015 (LOLA + Kaguya TC, Barker et al. 2016) averaged to 64 px/degree (about 474 m) within 60\u00b0S\u201360\u00b0N; LOLA LDEM_64 poleward; via imbrium.mit.edu",
+ "pack": "metres + 32768: red = high byte, green = low byte; rows north to south, columns west to east",
+ "t16": {
+  "ppd": 16,
+  "tile": 30,
+  "files": "t16/<south lat>_<west lon 0..360>.png"
+ },
+ "regions": [
+  {
+   "id": "apollo17",
+   "name": "Taurus-Littrow valley (Apollo 17)",
+   "lat": [
+    17.5,
+    23.0
+   ],
+   "lon": [
+    28.0,
+    33.5
+   ],
+   "w": 352,
+   "h": 352,
+   "file": "r64/apollo17.png",
+   "min": -3783.663749694824,
+   "max": 814.4037276506424
+  },
+  {
+   "id": "apollo15",
+   "name": "Hadley Rille and the Apennines (Apollo 15)",
+   "lat": [
+    23.5,
+    28.5
+   ],
+   "lon": [
+    0.5,
+    6.5
+   ],
+   "w": 384,
+   "h": 320,
+   "file": "r64/apollo15.png",
+   "min": -3065.037786960602,
+   "max": 3257.058084011078
+  },
+  {
+   "id": "apollo11",
+   "name": "Tranquility Base (Apollo 11)",
+   "lat": [
+    -2.0,
+    3.0
+   ],
+   "lon": [
+    21.0,
+    26.0
+   ],
+   "w": 320,
+   "h": 320,
+   "file": "r64/apollo11.png",
+   "min": -2778.7159085273743,
+   "max": -14.93706926703453
+  },
+  {
+   "id": "tycho",
+   "name": "Tycho crater",
+   "lat": [
+    -46.5,
+    -40.0
+   ],
+   "lon": [
+    -15.5,
+    -6.5
+   ],
+   "w": 576,
+   "h": 416,
+   "file": "r64/tycho.png",
+   "min": -3538.1230115890503,
+   "max": 1826.188176870346
+  },
+  {
+   "id": "copernicus",
+   "name": "Copernicus crater",
+   "lat": [
+    7.0,
+    12.5
+   ],
+   "lon": [
+    -23.5,
+    -16.5
+   ],
+   "w": 448,
+   "h": 352,
+   "file": "r64/copernicus.png",
+   "min": -3648.4432220458984,
+   "max": 783.1842303276062
+  },
+  {
+   "id": "aristarchus",
+   "name": "Aristarchus plateau and Schr\u00f6ter's Valley",
+   "lat": [
+    21.0,
+    28.0
+   ],
+   "lon": [
+    -54.0,
+    -44.0
+   ],
+   "w": 640,
+   "h": 448,
+   "file": "r64/aristarchus.png",
+   "min": -3435.908794403076,
+   "max": 1567.112296819687
+  }
+ ]
+}

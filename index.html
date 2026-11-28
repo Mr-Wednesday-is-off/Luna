@@ -343,19 +343,30 @@ const MOON_VS=`
 precision highp sampler2D;
 uniform sampler2D reliefMap; uniform float exag;
 varying vec2 vUv; varying vec3 vN; varying vec3 vW;
+#ifdef PATCH
+attribute vec2 puv; varying vec2 vPuv;
+void main(){vUv=uv; vPuv=puv; vN=normalize(position); vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w;}
+#else
 void main(){
   vUv=uv; vec3 p=normalize(position); vN=p;
   float h=(texture2D(reliefMap,uv).b*${H_RANGE.toFixed(1)}+${H_MIN.toFixed(1)})/${(R_KM*1000).toFixed(1)}*exag;
   vec4 w=modelMatrix*vec4(p*(1.0+h),1.0); vW=w.xyz;
   gl_Position=projectionMatrix*viewMatrix*w;
-}`;
+}
+#endif`;
 const MOON_FS=`
 precision highp float; precision highp sampler2D;
 uniform sampler2D colorMap; uniform sampler2D reliefMap;
 uniform vec3 sunDir; uniform vec3 earthDir; uniform vec3 camPos;
 uniform float exposure, exag, viewMode, shadeMode, shadowsOn, earthshine, earthPhase, texW, gridOn, selR, synthOn, nightLight, minK;
 uniform vec3 selC; uniform vec2 colSize; uniform vec2 relSize;
+uniform sampler2D patchRelief; uniform vec4 patchXf; uniform vec4 patchHole; uniform float patchOn, patchLod;
 varying vec2 vUv; varying vec3 vN; varying vec3 vW;
+#ifdef PATCH
+varying vec2 vPuv;
+#endif
+// regional patch relief: R,G slopes as in the global map, B,A = 16-bit height
+float pH(vec4 t){return ((t.b*65280.0+t.a*255.0)/65535.0*${H_RANGE.toFixed(1)}+${H_MIN.toFixed(1)})/${(R_KM*1000).toFixed(1)}*exag;}
 #define PI 3.141592653589793
 float decS(float b){float v=(b*255.0-127.5)/127.5;return sign(v)*v*v;}
 vec4 cubicW(float v){vec4 n=vec4(1.0,2.0,3.0,4.0)-v;vec4 s=n*n*n;float x=s.x,y=s.y-4.0*s.x,z=s.z-4.0*s.y+6.0*s.x;return vec4(x,y,z,6.0-x-y-z)*(1.0/6.0);}
@@ -393,7 +404,11 @@ float hAt(vec3 q,float lod){
   float lon=atan(-q.z,q.x); float lat=asin(clamp(q.y,-1.0,1.0));
   return (textureLod(reliefMap,vec2(lon/(2.0*PI)+0.5,lat/PI+0.5),lod).b*${H_RANGE.toFixed(1)}+${H_MIN.toFixed(1)})/${(R_KM*1000).toFixed(1)}*exag;
 }
-float hUV(vec2 uv,float lod){return (textureLod(reliefMap,uv,lod).b*${H_RANGE.toFixed(1)}+${H_MIN.toFixed(1)})/${(R_KM*1000).toFixed(1)}*exag;}
+float hUV(vec2 uv,float lod){
+#ifdef PATCH
+  vec2 p=(uv-patchXf.xy)/patchXf.zw; if(p.x>0.0&&p.y>0.0&&p.x<1.0&&p.y<1.0) return pH(textureLod(patchRelief,p,lod+patchLod));
+#endif
+  return (textureLod(reliefMap,uv,lod).b*${H_RANGE.toFixed(1)}+${H_MIN.toFixed(1)})/${(R_KM*1000).toFixed(1)}*exag;}
 float castShadow(vec3 U,vec3 E,vec3 N,vec3 L,vec2 uv0){
   float sE=dot(U,L);
   if(sE>0.32) return 1.0;
@@ -433,10 +448,20 @@ void main(){
   vec3 U=normalize(vN);
   vec3 E=cross(vec3(0.0,1.0,0.0),U); float el=length(E); E= el>1e-5? E/el : vec3(0.0,0.0,-1.0);
   vec3 N=cross(U,E);
-  vec4 rl=smoothTex(reliefMap,vUv,relSize);
+#ifdef PATCH
+  vec4 rl=texture2D(patchRelief,vPuv); float hb=(rl.b*65280.0+rl.a*255.0)/65535.0;
+#else
+  if(patchOn>0.5&&vUv.x>patchHole.x&&vUv.y>patchHole.y&&vUv.x<patchHole.z&&vUv.y<patchHole.w) discard; // the high-resolution patch draws here
+  vec4 rl=smoothTex(reliefMap,vUv,relSize); float hb=rl.b;
+#endif
   float pole=1.0-smoothstep(0.9993,0.99997,abs(U.y));
   vec3 n=normalize(U-(decS(rl.r)*E+decS(rl.g)*N)*exag*pole);
   vec3 alb=pow(smoothTex(colorMap,vUv,colSize).rgb,vec3(2.2));
+#ifdef PATCH
+  { // on steep high-resolution slopes the 2.7 km imagery would smear into stripes, so soften it there
+    float st=clamp(length(vec2(decS(rl.r),decS(rl.g)))*2.5,0.0,1.0),lc=log2(max(length(fwidth(vUv*colSize)),1e-3));
+    alb=mix(alb,pow(textureLod(colorMap,vUv,max(lc,0.0)+1.5).rgb,vec3(2.2)),st); }
+#endif
   if(synthOn>0.5){
     float pxR=length(fwidth(vW)); float dataR=6.2832/relSize.x; float sAlb=0.0; vec3 gsum=vec3(0.0);
     float cell=dataR*0.9;
@@ -448,7 +473,7 @@ void main(){
     n=normalize(n-gsum*exag);
     alb*=1.0+sAlb;
   }
-  float h0=(rl.b*${H_RANGE.toFixed(1)}+${H_MIN.toFixed(1)})/${(R_KM*1000).toFixed(1)}*exag;
+  float h0=(hb*${H_RANGE.toFixed(1)}+${H_MIN.toFixed(1)})/${(R_KM*1000).toFixed(1)}*exag;
   vec3 L=normalize(sunDir); vec3 V=normalize(camPos-vW);
   vec3 col;
   if(viewMode<0.5){
@@ -484,7 +509,7 @@ void main(){
       vec3 rc=mix(vec3(0.12,0.20,0.36),vec3(0.82,0.74,0.58),t);
       rc=mix(rc,vec3(1.0,0.97,0.92),smoothstep(0.52,0.78,a));
       col=rc*hs;
-    } else if(viewMode<2.5) col=topo(rl.b)*hs;
+    } else if(viewMode<2.5) col=topo(hb)*hs;
     else {
       // Mineral colour: the LRO Wide Angle Camera's blue (415 nm) vs red (643 nm) ratio, boosted.
       // Colour is read from a blurrier mip level (~1 deg) so JPEG noise isn't amplified; brightness stays sharp.
@@ -516,11 +541,79 @@ void main(){
   gl_FragColor=vec4(col,1.0);
 }`;
 const moonU={colorMap:{value:null},reliefMap:{value:null},sunDir:{value:new THREE.Vector3(1,0,0)},earthDir:{value:new THREE.Vector3(1,0,0)},camPos:{value:new THREE.Vector3()},
-  exposure:{value:2},exag:{value:1},viewMode:{value:0},shadeMode:{value:0},shadowsOn:{value:1},earthshine:{value:0},earthPhase:{value:0},texW:{value:4096},gridOn:{value:0},selR:{value:0},selC:{value:new THREE.Vector3(1,0,0)},synthOn:{value:0},nightLight:{value:0},minK:{value:25},colSize:{value:new THREE.Vector2(4096,2048)},relSize:{value:new THREE.Vector2(4096,2048)}};
+  exposure:{value:2},exag:{value:1},viewMode:{value:0},shadeMode:{value:0},shadowsOn:{value:1},earthshine:{value:0},earthPhase:{value:0},texW:{value:4096},gridOn:{value:0},selR:{value:0},selC:{value:new THREE.Vector3(1,0,0)},synthOn:{value:0},nightLight:{value:0},minK:{value:25},patchRelief:{value:null},patchXf:{value:new THREE.Vector4(0,0,1,1)},patchHole:{value:new THREE.Vector4(0,0,0,0)},patchOn:{value:0},patchLod:{value:2},colSize:{value:new THREE.Vector2(4096,2048)},relSize:{value:new THREE.Vector2(4096,2048)}};
 const moonMat=new THREE.ShaderMaterial({uniforms:moonU,vertexShader:MOON_VS,fragmentShader:MOON_FS});
 moonMat.extensions={derivatives:true};
 let moon=null;
 function buildMoon(seg){if(moon){scene.remove(moon);moon.geometry.dispose()}moon=new THREE.Mesh(new THREE.SphereGeometry(1,seg,seg/2),moonMat);scene.add(moon)}
+
+/* ---------- regional high-resolution terrain ----------
+   Six hand-picked regions at LOLA's 64 px/degree (about 474 m), four times sharper than the HD globe. When you zoom in over
+   one, a patch mesh with exact heights replaces that part of the globe (the globe's shader leaves a hole for it). The patch
+   uses the same lighting, shadows and map modes as the globe; a skirt round its edge hides the seam with the coarser globe. */
+const PATCH={regions:null,loading:null,cur:null,pending:null,cache:new Map(),told:new Set()};
+const patchMat=new THREE.ShaderMaterial({uniforms:moonU,vertexShader:MOON_VS,fragmentShader:MOON_FS,defines:{PATCH:''},side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-4});
+patchMat.extensions={derivatives:true};
+function patchRegions(){if(!PATCH.loading)PATCH.loading=fetch('terrain/regions.json').then(r=>r.json()).then(j=>PATCH.regions=j.regions).catch(()=>PATCH.regions=[]);return PATCH.loading}
+async function patchData(rg){if(PATCH.cache.has(rg.id))return PATCH.cache.get(rg.id);
+  const h=await decodeHeights(await fetchBytes('terrain/'+rg.file,()=>{}));const d=buildPatch(rg,h);PATCH.cache.set(rg.id,d);return d}
+function buildPatch(rg,h0){
+  const W=rg.w,H=rg.h,ppd=64,Rm=R_KM*1000,dA=DEG/ppd,tex=new Uint8Array(W*H*4),bs=baseSampler(rg),h=new Float32Array(W*H);
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=j*W+i,s=bs?clamp(Math.min(i,j,W-1-i,H-1-j)/24,0,1):1,w=s*s*(3-2*s);
+    h[k]=w<1?h0[k]*w+bs(rg.lat[1]-(j+0.5)/ppd,rg.lon[0]+(i+0.5)/ppd)*(1-w):h0[k]}
+  const enc=s=>Math.max(0,Math.min(255,Math.round(127.5+127.5*Math.sign(s)*Math.sqrt(Math.min(Math.abs(s),1)))));
+  for(let j=0;j<H;j++){const lat=rg.lat[1]-(j+0.5)/ppd,dx=Rm*Math.cos(lat*DEG)*dA,dy=Rm*dA;
+    for(let i=0;i<W;i++){const k=j*W+i,i0=Math.max(i-1,0),i1=Math.min(i+1,W-1),j0=Math.max(j-1,0),j1=Math.min(j+1,H-1);
+      const sx=(h[j*W+i1]-h[j*W+i0])/((i1-i0)*dx),sy=(h[j0*W+i]-h[j1*W+i])/((j1-j0)*dy),q=Math.round(clamp((h[k]-H_MIN)/H_RANGE,0,1)*65535),o=((H-1-j)*W+i)*4;
+      tex[o]=enc(sx);tex[o+1]=enc(sy);tex[o+2]=q>>8;tex[o+3]=q&255}}
+  const tx=new THREE.DataTexture(tex,W,H,THREE.RGBAFormat,THREE.UnsignedByteType);tx.generateMipmaps=true;tx.minFilter=THREE.LinearMipmapLinearFilter;tx.magFilter=THREE.LinearFilter;tx.needsUpdate=true;
+  const nV=W*H,ring=[];for(let i=0;i<W;i++)ring.push(i);for(let j=1;j<H;j++)ring.push(j*W+W-1);for(let i=W-2;i>=0;i--)ring.push((H-1)*W+i);for(let j=H-2;j>0;j--)ring.push(j*W);
+  const N=nV+ring.length,pos=new Float32Array(N*3),uv=new Float32Array(N*2),puv=new Float32Array(N*2),ll=new Float32Array(N*2),idx=[];
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=j*W+i,lat=rg.lat[1]-(j+0.5)/ppd,lon=rg.lon[0]+(i+0.5)/ppd;uv.set([(wrapLon(lon)+180)/360,lat/180+0.5],k*2);puv.set([(i+0.5)/W,1-(j+0.5)/H],k*2);ll.set([lat,lon],k*2)}
+  ring.forEach((k,r)=>{uv.set([uv[k*2],uv[k*2+1]],(nV+r)*2);puv.set([puv[k*2],puv[k*2+1]],(nV+r)*2);ll.set([ll[k*2],ll[k*2+1]],(nV+r)*2)});
+  for(let j=0;j<H-1;j++)for(let i=0;i<W-1;i++){const a=j*W+i,b=a+1,c=a+W,d=c+1;idx.push(a,c,b,b,c,d)}
+  for(let r=0;r<ring.length;r++){const a=ring[r],b=ring[(r+1)%ring.length],sa=nV+r,sb=nV+(r+1)%ring.length;idx.push(a,b,sa,b,sb,sa)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('uv',new THREE.BufferAttribute(uv,2));g.setAttribute('puv',new THREE.BufferAttribute(puv,2));g.setIndex(idx);
+  const d={rg,h,W,H,tex:tx,mesh:new THREE.Mesh(g,patchMat),ll,ring,nV,exag:null};placePatch(d);return d}
+// The globe mesh has a vertex every 0.9375° and takes its heights from the relief map, so near the patch edge the exact
+// heights are blended into that coarse surface (over about 11 km) and the two meet without a step.
+function baseSampler(rg){
+  const img=moonU.reliefMap.value&&moonU.reliefMap.value.image;if(!img)return null;const TW=img.width,TH=img.height,st=0.9375;
+  const la0=Math.max(-90,Math.floor((rg.lat[0]-2)/st)*st),la1=Math.min(90,Math.ceil((rg.lat[1]+2)/st)*st),lo0=Math.floor((rg.lon[0]+180-2)/st)*st-180,lo1=Math.ceil((rg.lon[1]+180+2)/st)*st-180;
+  const x0=Math.max(0,Math.floor((lo0+180)/360*TW)-2),x1=Math.min(TW,Math.ceil((lo1+180)/360*TW)+2),y0=Math.max(0,Math.floor((90-la1)/180*TH)-2),y1=Math.min(TH,Math.ceil((90-la0)/180*TH)+2);
+  const cv=document.createElement('canvas');cv.width=x1-x0;cv.height=y1-y0;const cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(img,x0,y0,x1-x0,y1-y0,0,0,x1-x0,y1-y0);
+  const px=cx.getImageData(0,0,x1-x0,y1-y0).data,cw=x1-x0,ch=y1-y0;
+  const texH=(u,v)=>{const x=clamp(u*TW-0.5-x0,0,cw-1.001),y=clamp((1-v)*TH-0.5-y0,0,ch-1.001),i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j,b=(a,c)=>px[(c*cw+a)*4+2];
+    return ((b(i,j)*(1-fx)+b(i+1,j)*fx)*(1-fy)+(b(i,j+1)*(1-fx)+b(i+1,j+1)*fx)*fy)/255*H_RANGE+H_MIN};
+  const vh=(la,lo)=>texH((lo+180)/360,la/180+0.5);
+  return (lat,lon)=>{const a=Math.floor((lat+90)/st)*st-90,o=Math.floor((lon+180)/st)*st-180,fy=(lat-a)/st,fx=(lon-o)/st;
+    return (vh(a,o)*(1-fx)+vh(a,o+st)*fx)*(1-fy)+(vh(a+st,o)*(1-fx)+vh(a+st,o+st)*fx)*fy}}
+function placePatch(d){ // exact heights, scaled by the vertical exaggeration; the skirt drops 3 km below the edge
+  const p=d.mesh.geometry.attributes.position,Rm=R_KM*1000;
+  for(let k=0;k<p.count;k++){const lat=d.ll[k*2],lon=d.ll[k*2+1],src=k<d.nV?k:d.ring[k-d.nV],hh=d.h[src]-(k<d.nV?0:3000);
+    const f=lat*DEG,l=lon*DEG,r=1+hh/Rm*S.exag;p.setXYZ(k,r*Math.cos(f)*Math.cos(l),r*Math.sin(f),-r*Math.cos(f)*Math.sin(l))}
+  p.needsUpdate=true;d.mesh.geometry.computeBoundingSphere();d.exag=S.exag}
+function showPatch(d){
+  if(PATCH.cur&&PATCH.cur!==d)scene.remove(PATCH.cur.mesh);PATCH.cur=d;
+  if(!d){moonU.patchOn.value=0;S.dirty=true;return}
+  if(d.exag!==S.exag)placePatch(d);scene.add(d.mesh);
+  const rg=d.rg,u0=(wrapLon(rg.lon[0])+180)/360,v0=rg.lat[0]/180+0.5,du=(rg.lon[1]-rg.lon[0])/360,dv=(rg.lat[1]-rg.lat[0])/180,pu=1/(64*360),pv=1/(64*180);
+  moonU.patchRelief.value=d.tex;moonU.patchXf.value.set(u0,v0,du,dv);moonU.patchHole.value.set(u0+3*pu,v0+3*pv,u0+du-3*pu,v0+dv-3*pv);moonU.patchOn.value=1;
+  moonU.patchLod.value=Math.log2(64*360/moonU.texW.value);
+  if(!PATCH.told.has(rg.id)){PATCH.told.add(rg.id);toast(`Sharper terrain: ${rg.name} (LOLA heights, 474 m)`)}
+  S.dirty=true}
+function patchCheck(){
+  const alt=cam.position.length()-1,want=S.cmp==='off'&&!S.tele&&alt<0.4;
+  if(!PATCH.regions){if(want)patchRegions().then(()=>patchCheck());return}
+  let best=null;if(want)for(const rg of PATCH.regions)if(rig.lat>rg.lat[0]-1&&rig.lat<rg.lat[1]+1&&wrapLon(rig.lon-rg.lon[0])>-1&&wrapLon(rig.lon-rg.lon[1])<1){best=rg;break}
+  if(!best){if(PATCH.cur)showPatch(null);return}
+  if(PATCH.cur&&PATCH.cur.rg===best)return;if(PATCH.pending===best.id)return;PATCH.pending=best.id;
+  patchData(best).then(d=>{PATCH.pending=null;showPatch(d);patchCheck()}).catch(()=>{PATCH.pending=null})}
+// heights at full available resolution: the patch where it's loaded, otherwise the global grid
+function hFine(lat,lon){const d=PATCH.cur;if(d){const rg=d.rg,x=(wrapLon(lon-rg.lon[0]))*64-0.5,y=(rg.lat[1]-lat)*64-0.5;
+  if(x>=0&&y>=0&&x<d.W-1&&y<d.H-1){const i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j,h=d.h,W=d.W;
+    return (h[j*W+i]*(1-fx)+h[j*W+i+1]*fx)*(1-fy)+(h[(j+1)*W+i]*(1-fx)+h[(j+1)*W+i+1]*fx)*fy}}
+  return heightAtLL(lat,lon)}
 
 const EARTH_FS=`precision highp float;uniform sampler2D map;uniform vec3 sunDir;uniform vec3 camPos;varying vec2 vUv;varying vec3 vN;varying vec3 vW;
 void main(){vec3 n=normalize(vN);vec3 L=normalize(sunDir);vec3 V=normalize(camPos-vW);float d=dot(n,L);
@@ -570,11 +663,11 @@ function updateCamera(){
   if(S.cmp==='off'){
     syncRig();
     rig.tilt=Math.min(rig.tilt,maxTilt());
-    const T=rig.T, hT=heightAtLL(rig.lat,rig.lon)/1000/R_KM*S.exag;
+    const T=rig.T, hT=hFine(rig.lat,rig.lon)/1000/R_KM*S.exag;
     const target=T.clone().multiplyScalar(1+hT);
     const ct=Math.cos(rig.tilt),st=Math.sin(rig.tilt);
     camPos.copy(target).addScaledVector(T,rig.r*ct).addScaledVector(rig.hd,-rig.r*st);
-    const cll=v2ll(camPos),minR=1+(Math.max(heightAtLL(cll.lat,cll.lon),0)/1000/R_KM)*S.exag+0.0012;
+    const cll=v2ll(camPos),minR=1+(Math.max(hFine(cll.lat,cll.lon),0)/1000/R_KM)*S.exag+0.0012;
     if(camPos.length()<minR)camPos.setLength(minR);
     cam.position.copy(camPos);cam.up.copy(rig.hd).multiplyScalar(ct).addScaledVector(T,st);cam.lookAt(target);
     const alt=camPos.length()-1;cam.near=Math.max(alt*0.25,0.00015);cam.far=camPos.length()+2.5;
@@ -590,6 +683,7 @@ function updateCamera(){
   sunSprite.position.copy(cam.position).addScaledVector(moonU.sunDir.value,1500);
   $('#needle').setAttribute('transform',`rotate(${(-rig.head/DEG).toFixed(1)} 11 11)`);
   $('#tiltWrap').classList.toggle('show',maxTilt()>0.05);
+  if(typeof patchCheck==='function')patchCheck();
   S.dirty=true;
 }
 const teleFov=()=>Math.max(0.72,2*Math.atan(1.22/((EARTH_D-1)*Math.min(innerWidth/innerHeight,1)))/DEG);
@@ -713,7 +807,7 @@ function updateLabels(){
   for(const L of LBL){
     const it=L.it;let show=on&&S.layers[layerOf(it)];
     if(show){
-      const h=heightAtLL(it.lat,it.lon)/1000/R_KM*S.exag;_v.copy(L.v).multiplyScalar(1+h);
+      const h=hFine(it.lat,it.lon)/1000/R_KM*S.exag;_v.copy(L.v).multiplyScalar(1+h);
       if(L.v.dot(cam.position)<=1.0+h*0.5)show=false;
       else{
         const dist=_v.distanceTo(cam.position);const px=(it.d||0)/R_KM/dist*fpx;
@@ -746,7 +840,7 @@ const info=$('#info');
 function openInfo(html){info.innerHTML='<button class="close" aria-label="Close">×</button>'+html;info.classList.add('show');document.body.classList.add('infoOpen');info.scrollTop=0;
   info.querySelector('.close').onclick=closeInfo}
 function closeInfo(){info.classList.remove('show');document.body.classList.remove('infoOpen');S.sel=null;moonU.selR.value=0;S.dirty=true}
-function elevStr(lat,lon){const h=heightAtLL(lat,lon)/1000;return `${h>=0?'+':'−'}${Math.abs(h).toFixed(1)} km`}
+function elevStr(lat,lon){const h=hFine(lat,lon)/1000;return `${h>=0?'+':'−'}${Math.abs(h).toFixed(1)} km`}
 function select(it,doFly=true){
   S.sel=it;moonU.selC.value.copy(ll2v(it.lat,it.lon));moonU.selR.value=it.isSite||it.kind?0:Math.max((it.d||0)/2/R_KM,0);
   const r=it.kind?0.13:Math.max((it.d||10)/R_KM*1.9,0.03);
@@ -998,7 +1092,7 @@ async function enterObserver(lat,lon,name){
   try{if(!window.LunaObs){toast('Loading the surface view…',1500);await loadScript('observer.js')}await minPixels()}
   catch(e){console.error(e);toast('Could not load the surface view. Check your connection and try again.');return}
   S.obs=true;ATLAS_EL.filter(q=>q!=='#gl').forEach(q=>{const e=$(q);if(e)e.style.display='none'});
-  try{await window.LunaObs.enter({renderer,canvas,heightAt:heightAtLL,ephem:tnEphem,seleno:tnSeleno,earthTex:earthU.map.value,loadScript,onExit:exitObserver,
+  try{await window.LunaObs.enter({renderer,canvas,heightAt:heightAtLL,decodeHeights,ephem:tnEphem,seleno:tnSeleno,earthTex:earthU.map.value,loadScript,onExit:exitObserver,
       albedoAt:(la,lo)=>clamp(Math.pow(minSample(la,lo).Lm/0.12,0.6),0.4,2.2),ui:{toast,esc,openInfo,closeInfo}},{lat,lon,name,ms:TN.on?TN.ms:Date.now()})}
   catch(e){console.error(e);toast('Could not open the surface view.');exitObserver();return}
   try{history.replaceState(null,'','#stand')}catch(_){}}
@@ -1019,7 +1113,7 @@ $('#minK').oninput=e=>{const k=+e.target.value;moonU.minK.value=k;$('#minKV').te
 $$('#segMode button').forEach(b=>b.onclick=()=>setMode(+b.dataset.v));
 $('#legendBar').style.background='linear-gradient(90deg,#211a54,#295ca8 20%,#389ea8 40%,#ccc76b 56%,#db803f 75%,#f7ede0)';
 $$('#segShade button').forEach(b=>b.onclick=()=>{S.shade=+b.dataset.v;moonU.shadeMode.value=S.shade;segSet('#segShade',S.shade);updateBright();S.dirty=true});
-$('#exag').oninput=e=>{S.exag=+e.target.value;moonU.exag.value=S.exag;$('#exagV').textContent=S.exag===1?'1× (true)':S.exag+'×';updateCamera()};
+$('#exag').oninput=e=>{S.exag=+e.target.value;moonU.exag.value=S.exag;if(PATCH.cur)placePatch(PATCH.cur);$('#exagV').textContent=S.exag===1?'1× (true)':S.exag+'×';updateCamera()};
 $$('[data-go]').forEach(b=>b.onclick=()=>{if(S.cmp!=='off')setCompare('off');const g=b.dataset.go;
   if(g==='tele')return enterTele();
   if(g==='stand')return enterObserver(rig.lat,rig.lon,'');
@@ -1111,7 +1205,7 @@ document.addEventListener('pointerdown',e=>{if(!e.target.closest('#searchWrap'))
 /* ---------- HUD ---------- */
 function showCoords(){if(S.cmp!=='off'){$('#coords').innerHTML='Size comparison: drag to orbit, pinch or scroll to zoom';return}
   const c={lat:rig.lat,lon:rig.lon},alt=(cam.position.length()-1)*R_KM,res=S.quality==='hd'?1.3:2.7;
-  const p=hoverLL||c;$('#coords').innerHTML=`<b>${hoverLL?'Pointer':'Centre'}</b> ${fmtLat(p.lat)} ${fmtLon(p.lon)} · ${elevStr(p.lat,p.lon)}<br>Altitude ${fmtKm(alt)} · imagery ≈ ${res} km/px${alt<120?(S.synth?' · finer detail synthetic':' (data limit)'):''}`}
+  const p=hoverLL||c;$('#coords').innerHTML=`<b>${hoverLL?'Pointer':'Centre'}</b> ${fmtLat(p.lat)} ${fmtLon(p.lon)} · ${elevStr(p.lat,p.lon)}<br>Altitude ${fmtKm(alt)} · imagery ≈ ${res} km/px${PATCH.cur?' · terrain 0.47 km':''}${alt<120&&!PATCH.cur?(S.synth?' · finer detail synthetic':' (data limit)'):''}`}
 
 /* ---------- quality ---------- */
 let texStd=null,texHD=null,COLOR_BYTES=null;
@@ -1122,7 +1216,7 @@ async function setQuality(q){segSet('#segQ',q);
       const cv=document.createElement('canvas');cv.width=bw.width+be.width;cv.height=bw.height;const cx=cv.getContext('2d');cx.drawImage(bw,0,0);cx.drawImage(be,bw.width,0);bw.close();be.close();
       texHD={c:prep(await texFrom(c)),r:prep(new THREE.CanvasTexture(cv)),w:cv.width}}
     catch(e){$('#qNote').textContent='Could not load the high-detail maps.';segSet('#segQ',S.quality);return}}
-  S.quality=q;const t=q==='hd'?texHD:texStd;moonU.colorMap.value=t.c;moonU.reliefMap.value=t.r;moonU.texW.value=t.w;
+  S.quality=q;const t=q==='hd'?texHD:texStd;moonU.colorMap.value=t.c;moonU.reliefMap.value=t.r;moonU.texW.value=t.w;moonU.patchLod.value=Math.log2(64*360/t.w);PATCH.cache.clear();if(PATCH.cur){showPatch(null);patchCheck()}
   moonU.colSize.value.set(q==='hd'?8192:4096,q==='hd'?4096:2048);moonU.relSize.value.set(t.w,t.w/2);buildMoon(q==='hd'?720:384);
   $('#qNote').textContent=q==='hd'?'High: 8K colour (≈1.3 km/px) and full-resolution LOLA relief (≈1.9 km/px).':'Standard: colour ≈ 2.7 km per pixel. High loads the 8K map (≈ 1.3 km/px, ~30 MB more).';
   showCoords();S.dirty=true}
