@@ -51,11 +51,11 @@ button{cursor:pointer}
 .iconbtn{height:44px;min-width:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(14px)}
 .iconbtn:hover{border-color:rgba(255,255,255,.3)}
 /* dock */
-#dock,#odock,#idock{position:fixed;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));width:360px;max-height:calc(100vh - 120px);display:flex;flex-direction:column;z-index:4}
+#dock,#odock,#idock,#sdock{position:fixed;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));width:360px;max-height:calc(100vh - 120px);display:flex;flex-direction:column;z-index:4}
 #tabs,#otabs,#itabs{display:flex;gap:4px;padding:6px;border-bottom:1px solid var(--line)}
 #tabs button,#otabs button,#itabs button{flex:1;min-height:40px;border:0;background:none;border-radius:9px;color:var(--mute);font-weight:500}
 #tabs button[aria-selected=true],#otabs button[aria-selected=true],#itabs button[aria-selected=true]{background:var(--panel2);color:var(--ink)}
-#dockToggle,#odockToggle,#idockToggle{display:none}
+#dockToggle,#odockToggle,#idockToggle,#sdockToggle{display:none}
 #ihud{position:fixed;right:max(14px,env(safe-area-inset-right));top:68px;padding:8px 12px;font-size:13px;line-height:1.4;z-index:3;font-variant-numeric:tabular-nums;pointer-events:none;max-width:min(360px,60vw)}
 #ihud b{font-weight:500;font-size:15px}#ihud span{color:var(--mute)}
 .pane{padding:12px 14px 14px;overflow:auto;display:none}
@@ -148,16 +148,19 @@ details[open] summary{margin-bottom:6px}
 .legend{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:6px 0 2px}
 .mleg{display:grid;grid-template-columns:1fr 1fr;gap:5px 10px;font-size:12.5px;margin-top:8px;color:var(--ink)}.mleg i,.minread i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-2px;border:1px solid rgba(255,255,255,.25)}
 .minread{display:flex;gap:10px;align-items:flex-start;margin:4px 0 8px}.minread i{flex:none;width:26px;height:26px;border-radius:6px;margin:2px 0 0}
+#obsbar{position:fixed;z-index:5;display:flex;gap:6px;align-items:center;padding:6px;left:calc(50% + 190px);transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom))}#obsbar .btn{min-height:40px;padding:0 12px;white-space:nowrap}#obBarTime{display:flex;flex-direction:column;line-height:1.15;font-size:13px}#obBarTime small{color:var(--mute);font-size:11px}
+#slabels .obc span{font-weight:600;color:#cfd6e0;font-size:13px;margin-left:-5px}#slabels .obs span{font-size:11.5px;color:#9aa6b8}#slabels .obs i,#slabels .obc i{display:none}
+@media (max-width:760px){#obsbar{left:50%;bottom:calc(var(--sdockH,48px) + 8px);max-width:calc(100vw - 16px)}#obsbar .btn{padding:0 10px}}
 #segMode button{flex:1 1 auto;font-size:13.5px;padding:0 3px}#minLegend details{margin-top:8px;font-size:13px}#minLegend details p{margin:6px 0}
 .legend+div{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
 @media (max-width:760px){
   #brand{display:none}
   #searchWrap{width:min(220px,46vw)}
-  #dock,#odock,#idock{left:0;right:0;bottom:0;width:auto;border-radius:16px 16px 0 0;max-height:52vh;padding-bottom:env(safe-area-inset-bottom)}
-  #dock.min .pane,#odock.min .pane,#idock.min .pane{display:none!important}
+  #dock,#odock,#idock,#sdock{left:0;right:0;bottom:0;width:auto;border-radius:16px 16px 0 0;max-height:52vh;padding-bottom:env(safe-area-inset-bottom)}
+  #dock.min .pane,#odock.min .pane,#idock.min .pane,#sdock.min .pane{display:none!important}
   #idock.short{max-height:40vh}
   #ihud{top:62px;font-size:12px}#ihud b{font-size:14px}
-  #dockToggle,#odockToggle,#idockToggle{display:block;min-height:40px;border:0;background:none;color:var(--mute);font-size:13px}
+  #dockToggle,#odockToggle,#idockToggle,#sdockToggle{display:block;min-height:40px;border:0;background:none;color:var(--mute);font-size:13px}
   #info{left:0;right:0;top:auto;bottom:0;width:auto;max-height:62vh;border-radius:16px 16px 0 0;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
   #hud{bottom:calc(var(--dockH,120px) + 10px)}
   #coords{display:none}
@@ -222,7 +225,7 @@ details[open] summary{margin-bottom:6px}
     </div>
     <div class="row"><div class="lab">Vertical exaggeration <b id="exagV">1× (true)</b></div><input id="exag" type="range" min="1" max="6" step="0.5" value="1" aria-label="Vertical exaggeration"></div>
     <div class="row"><div class="lab">Go to</div>
-      <div class="btnrow"><button class="btn pri" data-go="tele" style="grid-column:1/-1">View from Earth (telescope)</button><button class="btn" data-go="near">Near side</button><button class="btn" data-go="far">Far side</button><button class="btn" data-go="north">North pole</button><button class="btn" data-go="south">South pole</button></div>
+      <div class="btnrow"><button class="btn pri" data-go="tele" style="grid-column:1/-1">View from Earth (telescope)</button><button class="btn pri" data-go="stand" style="grid-column:1/-1">Stand on the surface here</button><button class="btn" data-go="near">Near side</button><button class="btn" data-go="far">Far side</button><button class="btn" data-go="north">North pole</button><button class="btn" data-go="south">South pole</button></div>
     </div>
     <div class="row"><div class="lab">Close-up detail</div>
       <div class="chips"><button class="chip" id="tSynth" aria-pressed="false">Synthetic fine detail</button></div>
@@ -663,9 +666,9 @@ const endPtr=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)g2=null;
     downAt=null;trail=[]}};
 canvas.addEventListener('pointerup',endPtr);canvas.addEventListener('pointercancel',endPtr);canvas.addEventListener('lostpointercapture',e=>{if(ptrs.has(e.pointerId))endPtr(e)});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
-canvas.addEventListener('wheel',e=>{e.preventDefault();fly=null;spin=null;zoom(Math.exp(clamp(e.deltaY,-120,120)*0.0022))},{passive:false});
+canvas.addEventListener('wheel',e=>{if(S.obs)return;e.preventDefault();fly=null;spin=null;zoom(Math.exp(clamp(e.deltaY,-120,120)*0.0022))},{passive:false});
 function stepSpin(dt){if(!spin)return;pan(spin.vx*dt,spin.vy*dt);const f=Math.exp(-dt/320);spin.vx*=f;spin.vy*=f;if(Math.hypot(spin.vx,spin.vy)<0.02)spin=null}
-addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;const k=e.key;
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||S.obs)return;const k=e.key;
   if(k==='ArrowLeft')pan(40,0);else if(k==='ArrowRight')pan(-40,0);else if(k==='ArrowUp')pan(0,40);else if(k==='ArrowDown')pan(0,-40);
   else if(k==='+'||k==='=')zoom(0.8);else if(k==='-')zoom(1.25);else if(k==='q')turn(0.1);else if(k==='e')turn(-0.1);else if(k==='Escape')closeInfo()});
 $('#zin').onclick=()=>zoom(0.6);$('#zout').onclick=()=>zoom(1.6);
@@ -760,7 +763,7 @@ function featHTML(f){
   return `<h2>${esc(f.name)}</h2>${f.en?`<p class="en">${esc(f.en)}</p>`:'<p class="en">&nbsp;</p>'}
   <div class="facts"><span>${esc(TYPE_LABEL[f.type]||f.type)}</span>${f.d&&f.d>=1?`<span>${fmtKm(f.d)} across</span>`:''}<span>${fmtLat(f.lat)}, ${fmtLon(f.lon)}</span><span>Centre elevation ${elevStr(f.lat,f.lon)}</span>${f.age?`<span>${esc(f.age)}</span>`:''}</div>
   <p>${esc(f.text)}</p>
-  <div class="actions"><button class="btn pri" data-act="rake">Light it from low sun</button><button class="btn" data-act="topo">See its topography</button><button class="btn" data-act="tilt">Tilt for a side view</button></div>
+  <div class="actions"><button class="btn pri" data-act="stand">Stand here</button><button class="btn" data-act="rake">Light it from low sun</button><button class="btn" data-act="topo">See its topography</button><button class="btn" data-act="tilt">Tilt for a side view</button></div>
   <p class="note" style="margin-top:12px">Position and size: ${esc(f.src)}. Elevation: LOLA, relative to a 1,737.4 km sphere.</p>`}
 function siteHTML(s){
   const kindTxt={crewed:'Crewed landing',robotic:'Robotic lander',rover:'Lander + rover',sample:'Robotic sample return',impact:'Impact / crash'}[s.kind];
@@ -770,12 +773,13 @@ function siteHTML(s){
   ${s.left.length?`<h3>Still on the surface</h3><ul>${s.left.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
   <h3>Photos and records</h3><p class="note" style="margin:0 0 6px">${s.kind==='impact'?'Most crash sites have been found in LRO images as fresh dark or bright scars.':'NASA\'s Lunar Reconnaissance Orbiter has photographed most landing sites from orbit at about 0.5 m per pixel, where hardware, shadows and even footpaths and rover tracks show up.'} These links open outside this page:</p>
   <ul>${s.links.map(l=>`<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a></li>`).join('')}<li><a href="https://www.lroc.asu.edu/" target="_blank" rel="noopener">LROC image archive</a></li></ul>
-  <div class="actions"><button class="btn pri" data-act="rake">Light it from low sun</button><button class="btn" data-act="tilt">Tilt for a side view</button></div>
+  <div class="actions"><button class="btn pri" data-act="stand">Stand here</button><button class="btn" data-act="rake">Light it from low sun</button><button class="btn" data-act="tilt">Tilt for a side view</button></div>
   <p class="note" style="margin-top:12px">The globe's imagery resolves about 1.3–2.7 km, so the hardware itself is far too small to see here.</p>`}
 function act(a,it){
   if(a==='rake'){setMode(0);const cl=Math.cos(it.lat*DEG),dl=Math.acos(Math.min(1,Math.sin(10*DEG)/Math.max(cl,1e-3)))/DEG;setSun(((it.lon+dl+540)%360)-180);
     toast(cl<Math.sin(10*DEG)?'Sun set as high as it ever gets here: polar sunlight always grazes':'Sun set 10° above the eastern horizon here: morning shadows reveal the relief');}
   if(a==='topo')setMode(2);
+  if(a==='stand')enterObserver(it.lat,it.lon,it.name);
   if(a==='tilt'){const r=it.kind?0.06:Math.max((it.d||20)/R_KM*1.3,0.01);flyTo(it.lat,it.lon,r,{tilt:58*DEG,head:0})}
 }
 function showLocation(lat,lon,inside){
@@ -785,9 +789,11 @@ function showLocation(lat,lon,inside){
   openInfo(`<h2>${fmtLat(lat)}, ${fmtLon(lon)}</h2><p class="en">${Math.abs(lon)<=90?'Near side (faces Earth)':'Far side (always faces away from Earth)'}</p>
   <table><tr><td>Elevation (LOLA)</td><td>${elevStr(lat,lon)}</td></tr><tr><td>Sun height above horizon</td><td>${sunE>0?sunE.toFixed(1)+'°':'Night'}</td></tr>
   <tr><td>Nearest landing site</td><td>${esc(near.s.name)} · ${fmtKm(near.d)}</td></tr></table>
+  <div class="actions" style="margin:10px 0 4px"><button class="btn pri" id="standHere">Stand here</button></div>
   ${S.mode===3?'<div id="minRead"><h3>Colour reading</h3><p class="note">Reading the colour…</p></div>':''}
   ${inside.length?`<h3>You're inside</h3><ul>${inside.slice(0,4).map((f,i)=>`<li><a href="#" data-i="${FEATS.indexOf(f)}">${esc(f.name)}</a> — ${esc(TYPE_LABEL[f.type])}</li>`).join('')}</ul>`:'<p class="note">No named feature in this atlas covers this point. The IAU has named over 9,000 lunar features; this lab carries the 70 with the best stories.</p>'}`);
   info.querySelectorAll('a[data-i]').forEach(a=>a.onclick=e=>{e.preventDefault();select({...FEATS[+a.dataset.i],isSite:false})});
+  $('#standHere').onclick=()=>enterObserver(lat,lon,inside.length?inside[0].name:'');
   if(S.mode===3)minPixels().then(()=>{const el=$('#minRead');if(el)el.innerHTML=minHTML(lat,lon)}).catch(()=>{const el=$('#minRead');if(el)el.innerHTML='<h3>Colour reading</h3><p class="note">Couldn\'t read the colour map on this device.</p>'});
   S.dirty=true}
 
@@ -890,7 +896,7 @@ function aboutHTML(){setTimeout(appBox,0);return `<h2>The Moon, by the numbers</
 <li>Lighting: McEwen's lunar-Lambert photometric law plus an opposition-surge term, calibrated so a half Moon is ~8% as bright as full, matching measured values.</li>
 <li>Names: IAU Gazetteer. Landing coordinates: LROC surveys and mission releases; crash sites approximate.</li>
 <li>Tonight's Moon (View tab) uses the real phase, libration, the Sun's true height above the lunar equator and the Moon's tilt on the sky for any date and place. It agrees with the worked example in Meeus's <i>Astronomical Algorithms</i> to within 0.03°. The manual Sun slider keeps the Sun over the equator. Not modelled: detail finer than the data.</li></ul></details>`}
-$('#aboutBtn').onclick=()=>{if(S.chapter==='orbit'&&window.LunaOrbit)return window.LunaOrbit.about();if(S.chapter==='origin'&&window.LunaOrigin)return window.LunaOrigin.about();S.sel=null;moonU.selR.value=0;openInfo(aboutHTML())};
+$('#aboutBtn').onclick=()=>{if(S.obs&&window.LunaObs)return window.LunaObs.about();if(S.chapter==='orbit'&&window.LunaOrbit)return window.LunaOrbit.about();if(S.chapter==='origin'&&window.LunaOrigin)return window.LunaOrigin.about();S.sel=null;moonU.selR.value=0;openInfo(aboutHTML())};
 /* ---------- Tonight's Moon: real phase, libration and orientation for a date and place ----------
    Moon and Sun from the same low-precision lunar theory as the Orbit chapter (Meeus-style series). Libration and the
    sub-solar point use Meeus, Astronomical Algorithms ch. 53 (optical libration); the lunar pole direction is the IAU
@@ -973,6 +979,7 @@ const ATLAS_EL=['#gl','#dock','#labels','#hud','#searchWrap','#scaleNote','#cmpL
 function loadScript(src){return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=src;sc.onload=res;sc.onerror=rej;document.body.appendChild(sc)})}
 const CHAPTERS={orbit:{api:'LunaOrbit',scripts:['astronomy.min.js','orbit.js'],optional:['astronomy.min.js'],msg:'orbit lab'},origin:{api:'LunaOrigin',scripts:['impact.js','origin.js'],msg:'impact lab'}};
 async function setChapter(c,tab){
+  if(S.obs&&window.LunaObs)window.LunaObs.exit();
   if(c===S.chapter&&!tab)return;S.chapter=c;segSet('#chap',c);closeInfo();
   for(const [k,v] of Object.entries(CHAPTERS))if(k!==c&&window[v.api])window[v.api].close();
   if(CHAPTERS[c]){const ch=CHAPTERS[c];ATLAS_EL.forEach(q=>{const e=$(q);if(e)e.style.display='none'});
@@ -981,6 +988,21 @@ async function setChapter(c,tab){
   else{ATLAS_EL.forEach(q=>{const e=$(q);if(e)e.style.display=''});resize();S.dirty=true;try{history.replaceState(null,'','#atlas')}catch(e){}}
 }
 $$('#chap button').forEach(b=>b.onclick=()=>setChapter(b.dataset.v));
+
+/* ---------- surface observer (observer.js, loaded on demand) ---------- */
+async function enterObserver(lat,lon,name){
+  closeInfo();if(S.cmp!=='off')setCompare('off');
+  if(!name){const near=SITES.map(s=>({s,d:angDist(lat,lon,s.lat,s.lon)*R_KM})).sort((a,b)=>a.d-b.d)[0];
+    const inside=FEATS.filter(f=>f.d&&angDist(lat,lon,f.lat,f.lon)*R_KM<=f.d/2).sort((a,b)=>a.d-b.d);
+    name=near&&near.d<15?near.s.name:inside.length?inside[0].name:''}
+  try{if(!window.LunaObs){toast('Loading the surface view…',1500);await loadScript('observer.js')}await minPixels()}
+  catch(e){console.error(e);toast('Could not load the surface view. Check your connection and try again.');return}
+  S.obs=true;ATLAS_EL.filter(q=>q!=='#gl').forEach(q=>{const e=$(q);if(e)e.style.display='none'});
+  try{await window.LunaObs.enter({renderer,canvas,heightAt:heightAtLL,ephem:tnEphem,seleno:tnSeleno,earthTex:earthU.map.value,loadScript,onExit:exitObserver,
+      albedoAt:(la,lo)=>clamp(Math.pow(minSample(la,lo).Lm/0.12,0.6),0.4,2.2),ui:{toast,esc,openInfo,closeInfo}},{lat,lon,name,ms:TN.on?TN.ms:Date.now()})}
+  catch(e){console.error(e);toast('Could not open the surface view.');exitObserver();return}
+  try{history.replaceState(null,'','#stand')}catch(_){}}
+function exitObserver(){S.obs=false;ATLAS_EL.forEach(q=>{const e=$(q);if(e)e.style.display=''});resize();S.dirty=true;try{history.replaceState(null,'','#atlas')}catch(_){}}
 
 /* ---------- controls ---------- */
 $$('#tabs button').forEach(b=>b.onclick=()=>{$$('#tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));$$('.pane').forEach(p=>p.classList.toggle('on',p.id===b.dataset.pane));expandDock(true)});
@@ -1000,6 +1022,7 @@ $$('#segShade button').forEach(b=>b.onclick=()=>{S.shade=+b.dataset.v;moonU.shad
 $('#exag').oninput=e=>{S.exag=+e.target.value;moonU.exag.value=S.exag;$('#exagV').textContent=S.exag===1?'1× (true)':S.exag+'×';updateCamera()};
 $$('[data-go]').forEach(b=>b.onclick=()=>{if(S.cmp!=='off')setCompare('off');const g=b.dataset.go;
   if(g==='tele')return enterTele();
+  if(g==='stand')return enterObserver(rig.lat,rig.lon,'');
   if(g==='near')flyTo(0,0,fitR());if(g==='far')flyTo(0,180,fitR());if(g==='north')flyTo(90,0,1.9);if(g==='south')flyTo(-90,0,1.9)});
 function chip(id,key,fn){const b=$(id);b.onclick=()=>{S[key]=!S[key];b.setAttribute('aria-pressed',S[key]);fn&&fn();S.dirty=true}}
 chip('#tShadow','shadows',()=>moonU.shadowsOn.value=S.shadows?1:0);
@@ -1116,7 +1139,7 @@ addEventListener('resize',resize);
 let lastT=performance.now(),camMoved=0;
 function frame(now){
   const dt=Math.min(now-lastT,100);lastT=now;
-  if(S.chapter!=='atlas'){requestAnimationFrame(frame);return}
+  if(S.chapter!=='atlas'||S.obs){requestAnimationFrame(frame);return}
   if(fly)stepFly(now);
   if(spin&&!ptrs.size)stepSpin(dt);
   if(S.anim){S.sun-=dt/1000*6;if(S.sun<-180)S.sun+=360;$('#sun').value=Math.round(S.sun);updateSun()}
