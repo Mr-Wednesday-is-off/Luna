@@ -108,6 +108,29 @@
    "file": "r64/aristarchus.png",
    "min": -3435.908794403076,
    "max": 1567.112296819687
+  },
+  {
+   "id": "apollo17v",
+   "name": "Taurus-Littrow valley close-up (Apollo 17)",
+   "parent": "apollo17",
+   "lat": [
+    19.3906673,
+    21.3033847
+   ],
+   "lon": [
+    29.905747,
+    31.6578316
+   ],
+   "w": 1997,
+   "h": 2320,
+   "file": "r5/apollo17v.png",
+   "m_per_px": 25,
+   "stride": 4,
+   "src": "LROC NAC DTM NAC_DTM_APOLLO17 (5 m, averaged to 25 m), Arizona State University / NASA PDS; gaps filled from SLDEM2015",
+   "nac_minus_sldem_median_m": 0.154093010150973,
+   "stereo_coverage": 0.8341868406057362,
+   "min": -3034.319209718761,
+   "max": -196.56166015625
   }
  ]
 }

@@ -50,18 +50,21 @@ const NAZ = 720;
 /* Finer terrain, loaded on demand: 30° tiles at 16 px/degree (about 1.9 km) round wherever you stand, and the full
    64 px/degree (about 474 m) inside six hand-picked regions. Without them (offline single file) it falls back to the
    Atlas's 7.6 km grid. */
-const TT = {}; let REGS = null, REG = null;
+const TT = {}; let REGS = null, REG = null, REGL = [];
 async function loadTerrain(lat, lon) {
   const keys = new Set(), lat0 = Math.max(-90, lat - 15), lat1 = Math.min(90, lat + 15), span = Math.abs(lat) + 15 > 80 ? 180 : Math.min(180, 15 / Math.cos(lat * DEG));
   for (let la = Math.floor((lat0 + 90) / 30) * 30 - 90; la < lat1; la += 30)
     for (let lo = lon - span; lo < lon + span + 30; lo += 30) keys.add(`${la}_${Math.floor((((lo % 360) + 360) % 360) / 30) * 30 % 360}`);
   const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(url); return A.decodeHeights(await r.arrayBuffer()); };
   await Promise.all([...keys].filter(k => !(k in TT)).map(k => get(`terrain/t16/${k}.png`).then(h => TT[k] = h, () => TT[k] = null)));
-  REG = null;
+  REG = null; REGL = [];
   try {
     if (!REGS) REGS = (await (await fetch('terrain/regions.json')).json()).regions;
-    const rg = REGS.find(r => lat > r.lat[0] + 0.3 && lat < r.lat[1] - 0.3 && w180(lon - r.lon[0]) > 0.3 && w180(lon - r.lon[1]) < -0.3);
-    if (rg) { if (!rg.data) rg.data = await get('terrain/' + rg.file); REG = rg; }
+    // every region you're inside, finest first (the 25 m Taurus-Littrow close-up sits inside the 474 m Apollo 17 region)
+    const inside = REGS.filter(r => lat > r.lat[0] + 0.05 && lat < r.lat[1] - 0.05 && w180(lon - r.lon[0]) > 0.05 && w180(lon - r.lon[1]) < -0.05)
+      .sort((a, b) => (a.lat[1] - a.lat[0]) * (a.lon[1] - a.lon[0]) - (b.lat[1] - b.lat[0]) * (b.lon[1] - b.lon[0]));
+    for (const rg of inside) { if (!rg.data) rg.data = await get('terrain/' + rg.file); REGL.push(rg); }
+    REG = REGL[0] || null;
   } catch (_) {}
 }
 function hT16(lat, lon) {
@@ -70,12 +73,16 @@ function hT16(lat, lon) {
   return (v(X, Y) * (1 - fx) + v(X + 1, Y) * fx) * (1 - fy) + (v(X, Y + 1) * (1 - fx) + v(X + 1, Y + 1) * fx) * fy;
 }
 function hBest(lat, lon) {
-  if (REG) { const r = REG, x = w180(lon - r.lon[0]) * 64 - 0.5, y = (r.lat[1] - lat) * 64 - 0.5;
+  for (const r of REGL) { const x = w180(lon - r.lon[0]) * r.w / (r.lon[1] - r.lon[0]) - 0.5, y = (r.lat[1] - lat) * r.h / (r.lat[1] - r.lat[0]) - 0.5;
     if (x >= 0 && y >= 0 && x < r.w - 1 && y < r.h - 1) { const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, h = r.data, W = r.w;
       return (h[j * W + i] * (1 - fx) + h[j * W + i + 1] * fx) * (1 - fy) + (h[(j + 1) * W + i] * (1 - fx) + h[(j + 1) * W + i + 1] * fx) * fy; } }
   const t = hT16(lat, lon); return Number.isFinite(t) ? t : hCoarse(lat, lon);
 }
 const hAt = hBest;
+function resAt(lat, lon) { // sample spacing of the finest data covering a point, in metres
+  for (const r of REGL) if (lat > r.lat[0] && lat < r.lat[1] && w180(lon - r.lon[0]) > 0 && w180(lon - r.lon[1]) < 0) return r.m_per_px || 474;
+  return Number.isFinite(hT16(lat, lon)) ? 1900 : 7600;
+}
 // The coarse grid's top and bottom rows each describe a single point (the pole), so blend toward their mean there
 let polarMean = null;
 function hCoarse(lat, lon) {
@@ -86,7 +93,7 @@ function hCoarse(lat, lon) {
 function computeHorizon(lat0, lon0) {
   const f1 = lat0 * DEG, l1 = lon0 * DEG, h0 = hAt(lat0, lon0) + EYE;
   const hor = new Float32Array(NAZ), dist = new Float32Array(NAZ), nrm = new Float32Array(NAZ * 4), alb = new Float32Array(NAZ * 4);
-  const steps = []; for (let s = 250; s < 420000; s *= 1.055) steps.push(s);
+  const steps = [], r0 = resAt(lat0, lon0); for (let s = Math.max(60, r0 * 3); s < 420000; s *= 1.05) steps.push(s);
   const F0 = frameAt(lat0, lon0);
   for (let i = 0; i < NAZ; i++) {
     const th = i / NAZ * 2 * Math.PI; let best = -1e9, bd = steps[0], bl = lat0, bo = lon0;
@@ -98,12 +105,12 @@ function computeHorizon(lat0, lon0) {
     }
     hor[i] = best / DEG; dist[i] = bd;
     // terrain normal at the skyline point, expressed in the observer's frame (for sunlit / shadowed slopes)
-    const [dx, dy] = slopeAt(bl, bo, 6000), P = frameAt(bl, bo), n = norm([-dx, -dy, 1]);
+    const [dx, dy] = slopeAt(bl, bo, Math.max(3 * resAt(bl, bo), 75)), P = frameAt(bl, bo), n = norm([-dx, -dy, 1]);
     const ns = [n[0] * P.E[0] + n[1] * P.N[0] + n[2] * P.U[0], n[0] * P.E[1] + n[1] * P.N[1] + n[2] * P.U[1], n[0] * P.E[2] + n[1] * P.N[2] + n[2] * P.U[2]];
     const nl = toLocal(ns, F0); nrm.set([nl[0], nl[1], nl[2], 0], i * 4);
     alb.set([A.albedoAt(bl, bo), bd / R_M / DEG, best / DEG, 0], i * 4);
   }
-  const [gx, gy] = slopeAt(lat0, lon0, 4000), ln = norm([-gx, 1, gy]); // local ground normal in scene coords (x east, y up, z south)
+  const [gx, gy] = slopeAt(lat0, lon0, Math.max(2 * r0, 50)), ln = norm([-gx, 1, gy]); // local ground normal in scene coords (x east, y up, z south)
   // smooth the per-azimuth normals and albedo over about ±2° so neighbouring columns don't band
   const sm = (src, w) => { const out = new Float32Array(src.length); for (let i = 0; i < NAZ; i++) for (let c = 0; c < 4; c++) { let s = 0; for (let j = -w; j <= w; j++) s += src[((i + j + NAZ) % NAZ) * 4 + c]; out[i * 4 + c] = s / (2 * w + 1); } return out; };
   return { hor, dist, nrm: sm(nrm, 4), alb: sm(alb, 4), ground: ln, alb0: A.albedoAt(lat0, lon0), elev: h0 - EYE };
@@ -462,7 +469,7 @@ async function enter(bridge, opts) {
   await loadTerrain(O.lat, O.lon);
   O.hor = computeHorizon(O.lat, O.lon); placeGround();
   const fine = Object.values(TT).some(v => v);
-  O.terrainNote = REG ? `LOLA and Kaguya heights at about 474 m here (${REG.name}), and 1.9 km farther out` : fine ? 'LOLA and Kaguya heights at about 1.9 km' : 'LOLA heights on a grid about 7.6 km apart';
+  O.terrainNote = REG ? (REG.m_per_px ? `LROC stereo heights at ${REG.m_per_px} m here (${REG.name}), 474 m and 1.9 km farther out` : `LOLA and Kaguya heights at about 474 m here (${REG.name}), and 1.9 km farther out`) : fine ? 'LOLA and Kaguya heights at about 1.9 km' : 'LOLA heights on a grid about 7.6 km apart';
   $('#obTerrain').textContent = O.terrainNote;
   $('#obWhere').textContent = O.name || 'this spot';
   $('#obCoords').textContent = `${Math.abs(O.lat).toFixed(2)}°${O.lat >= 0 ? 'N' : 'S'}, ${Math.abs(O.lon).toFixed(2)}°${O.lon >= 0 ? 'E' : 'W'} · elevation ${(O.hor.elev / 1000 >= 0 ? '+' : '−') + Math.abs(O.hor.elev / 1000).toFixed(1)} km (LOLA)`;
