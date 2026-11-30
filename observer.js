@@ -217,7 +217,9 @@ function build() {
           near=vec3(0.95,0.93,0.9)*a*(f*sunVis+fill)*0.16;
           near+=vec3(0.55,0.65,0.85)*a*earthLit*max(dot(n,earthL),0.0)*0.03;}
         far+=vec3(0.55,0.65,0.85)*al.x*earthLit*max(dot(nf,earthL),0.0)*0.03;
-        vec3 col=mix(near,far,smoothstep(-0.03,0.01,d.y));col=1.0-exp(-col*2.2);gl_FragColor=vec4(pow(col,vec3(1.0/2.2)),1.0);}` });
+        vec3 col=mix(near,far,smoothstep(-0.03,0.01,d.y));
+        col+=vec3(0.0011,0.0012,0.0015); // not physical: a faint floor so the skyline shows against the stars on moonless far-side nights
+        col=1.0-exp(-col*2.2);gl_FragColor=vec4(pow(col,vec3(1.0/2.2)),1.0);}` });
   groundMesh = new THREE.Mesh(gg, groundMat); groundMesh.renderOrder = 10; groundMesh.frustumCulled = false; scene.add(groundMesh);
   built = true;
 }
@@ -303,10 +305,59 @@ function place(el, v, show) {
   _p.copy(v).project(cam); if (_p.z > 1 || Math.abs(_p.x) > 1.1 || Math.abs(_p.y) > 1.1) { el.style.transform = 'translate(-9999px,0)'; return; }
   el.style.transform = `translate(${((_p.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - _p.y) / 2 * innerHeight).toFixed(1)}px)`;
 }
+// The part of the screen not covered by controls: the dock on the left (desktop) and the time bar at the bottom.
+function visRect() {
+  const bar = $('#obsbar'), dock = $('#sdock'), wide = innerWidth >= 760;
+  const left = wide && dock && !dock.classList.contains('min') ? dock.getBoundingClientRect().right + 12 : 12;
+  const bottom = bar && bar.offsetHeight ? bar.getBoundingClientRect().top - 10 : innerHeight - 16;
+  return { left, right: innerWidth - 12, top: 70, bottom: Math.max(bottom, 270) };
+}
+// Face azimuth az with the skyline about a quarter of the way up from the bottom of the clear area, so you always
+// start with the ground in view and the sky above it.
+function frameHorizon(az, fov) {
+  if (fov) O.fov = fov;
+  const r = visRect(), y = r.top + 0.74 * (r.bottom - r.top), ndc = 1 - 2 * y / innerHeight, h = Math.max(horAt(az), 0);
+  O.yaw = az * DEG; O.pitch = clamp(h * DEG - Math.atan(ndc * Math.tan(O.fov * DEG / 2)), -80 * DEG, 80 * DEG);
+}
+// Opening view: the skyline in the lower part of the screen and, if it can be done with a field of view up to 90°,
+// the target (Earth or the Sun) in the same frame. Otherwise the edge chip points to it.
+function frameStart(az, alt, fov0) {
+  frameHorizon(az, fov0);
+  if (alt == null) return;
+  const r = visRect(), h = Math.max(horAt(az), 0) * DEG, a = alt * DEG, nd = y => 1 - 2 * y / innerHeight;
+  const nTop = nd(r.top + 46), nBot = nd(r.top + 0.9 * (r.bottom - r.top)), n74 = nd(r.top + 0.74 * (r.bottom - r.top));
+  for (let f = fov0; f <= 90; f += 5) {
+    const T = Math.tan(f * DEG / 2), pMin = a - Math.atan(nTop * T), pMax = h - Math.atan(nBot * T), p74 = h - Math.atan(n74 * T);
+    if (pMin <= pMax) { O.fov = f; O.pitch = Math.max(pMin, p74); return; }
+  }
+}
+// When Earth or the Sun is up but off screen, a chip at the edge points to it; tap it to look there.
+const _q = new THREE.Vector3();
+function edgeChip(el, obj, up, avoid) {
+  if (!up) { el.style.transform = 'translate(-9999px,0)'; return null; }
+  _p.copy(obj.position).project(cam);
+  if (_p.z < 1 && Math.abs(_p.x) < 0.97 && Math.abs(_p.y) < 0.97) { el.style.transform = 'translate(-9999px,0)'; return null; }
+  _q.copy(obj.position).applyMatrix4(cam.matrixWorldInverse); let dx = _q.x, dy = _q.y;
+  if (_q.z > 0) { dx = dx < 0 ? -1 : 1; dy = clamp(dy / (Math.abs(_q.x) + Math.abs(dy) + 1e-9), -0.3, 0.3); }   // behind you: point left or right, the way to turn
+  if (Math.hypot(dx, dy) < 1e-6) dy = 1;
+  const r = visRect(), cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2, ang = Math.atan2(dy, dx), ux = Math.cos(ang), uy = -Math.sin(ang);
+  const w = el.offsetWidth || 90, h = el.offsetHeight || 32, hx = (r.right - r.left) / 2 - w / 2 - 6, hy = (r.bottom - r.top) / 2 - h / 2 - 6;
+  const s = Math.min(Math.abs(ux) > 1e-6 ? hx / Math.abs(ux) : 1e9, Math.abs(uy) > 1e-6 ? hy / Math.abs(uy) : 1e9);
+  let x = cx + ux * s - w / 2, y = cy + uy * s - h / 2;
+  if (avoid && x < avoid.x + avoid.w + 6 && avoid.x < x + w + 6 && y < avoid.y + avoid.h + 6 && avoid.y < y + h + 6) {   // don't sit on the other chip
+    if (Math.abs(uy * hx) > Math.abs(ux * hy)) x = x + w / 2 < avoid.x + avoid.w / 2 ? avoid.x - w - 8 : avoid.x + avoid.w + 8;
+    else y = y + h / 2 < avoid.y + avoid.h / 2 ? avoid.y - h - 8 : avoid.y + avoid.h + 8;
+  }
+  el.querySelector('i').style.transform = `rotate(${(-ang / DEG).toFixed(0)}deg)`;
+  el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+  return { x, y, w, h };
+}
 function labels() {
   const n = O.now, F = O.frame, g = O.g, show = O.labels;
-  place($('#slEarth'), earthMesh.position, show && n.earthAA.alt > horAt(n.earthAA.az) - g.earthR);
-  place($('#slSun'), sunCore.position, show && n.sunAA.alt > horAt(n.sunAA.az) - 0.3);
+  const eUp = n.earthAA.alt > horAt(n.earthAA.az) - g.earthR, sUp = n.sunAA.alt > horAt(n.sunAA.az) - 0.3;
+  place($('#slEarth'), earthMesh.position, show && eUp);
+  place($('#slSun'), sunCore.position, show && sUp);
+  edgeChip($('#slSunArrow'), sunCore, sUp, edgeChip($('#slEarthArrow'), earthMesh, eUp));
   for (const [i, az] of [[0, 0], [1, 90], [2, 180], [3, 270]]) place($('#slC' + i), V3(fromAltAz(Math.max(horAt(az), 0) + 1.2, az), 100), true);
   const M = starMat.uniforms.M.value.elements, dimmed = starMat.uniforms.dim.value < 0.5;
   for (const L of O.starLbl) {
@@ -385,9 +436,11 @@ const SPEEDS = [[600, '10 min/s'], [3600, '1 hour/s'], [21600, '6 hours/s'], [86
 function buildUI() {
   const lab = document.createElement('div'); lab.id = 'slabels'; lab.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2;display:none';
   lab.innerHTML = '<div class="lb site" id="slEarth"><i class="d"></i><span>Earth</span></div><div class="lb" id="slSun"><i class="d" style="background:#ffe7a8;border-color:#ffe7a8"></i><span>Sun</span></div>' +
+    '<button class="obarrow" id="slEarthArrow" aria-label="Look at Earth"><i>➤</i>Earth</button><button class="obarrow" id="slSunArrow" aria-label="Look at the Sun"><i>➤</i>Sun</button>' +
     ['N', 'E', 'S', 'W'].map((c, i) => `<div class="lb obc" id="slC${i}"><span>${c}</span></div>`).join('') +
     STARS.names.map(([i, nm]) => `<div class="lb obs" data-st="${i}"><span>${A.ui.esc(nm)}</span></div>`).join('');
   document.body.insertBefore(lab, $('#labels'));
+  $('#slEarthArrow').onclick = () => lookEarth(false); $('#slSunArrow').onclick = lookSun;
   const eps = 23.4392911 * DEG;
   O.starLbl = $$('#slabels [data-st]').map(el => { const i = +el.dataset.st, ra = STARS.d[4 * i] * DEG, de = STARS.d[4 * i + 1] * DEG, x = Math.cos(de) * Math.cos(ra), y = Math.cos(de) * Math.sin(ra), z = Math.sin(de);
     return { el, p: [x, Math.cos(eps) * y + Math.sin(eps) * z, -Math.sin(eps) * y + Math.cos(eps) * z] }; });
@@ -409,7 +462,7 @@ function buildUI() {
     <p class="note" id="obExplain"></p>
     <p class="note"><b>Black sky at noon.</b> With no air to scatter sunlight, the sky stays black even when the Sun is up. The stars are still there, but the glare from sunlit ground hides them from eyes and cameras, which is why Apollo photos show none. Turn on "Stars in daylight" to see them anyway.</p>
     <p class="note"><b>A different pole star.</b> The Moon's axis is tilted only 1.5° to its orbit around the Sun, so its north pole points into Draco, not at Polaris. The stars circle that point once a month.</p>
-    <p class="note"><b>What's real here.</b> Positions of the Sun, Earth and stars come from the same lunar theory as Tonight's Moon, good to a fraction of a degree. The skyline is computed from <span id="obTerrain">LOLA laser heights</span>: mountains and crater rims are real, but anything smaller than that spacing is smoothed away. The ground near your feet is invented texture, not data. Earth's clouds aren't shown. Stars: Yale Bright Star Catalogue.</p>
+    <p class="note"><b>What's real here.</b> Positions of the Sun, Earth and stars come from the same lunar theory as Tonight's Moon, good to a fraction of a degree. The skyline is computed from <span id="obTerrain">LOLA laser heights</span>: mountains and crater rims are real, but anything smaller than that spacing is smoothed away. The ground near your feet is invented texture, not data. At night with no Earth in the sky the ground is shown a touch brighter than it would really be, so you can see the skyline. Earth's clouds aren't shown. Stars: Yale Bright Star Catalogue.</p>
   </div>`;
   document.body.appendChild(dock);
   const toggle = open => { dock.classList.toggle('min', !open); $('#sdockToggle').textContent = open ? 'Hide controls' : 'Show controls'; $('#sdockToggle').setAttribute('aria-expanded', open); setH(); };
@@ -424,7 +477,7 @@ function buildUI() {
   $('#obBarEarth').onclick = $('#obLookE').onclick = () => lookEarth(false);
   $('#obCloseE').onclick = () => lookEarth(true);
   $('#obLookS').onclick = lookSun;
-  $('#obLookH').onclick = () => { O.fov = innerWidth < 760 ? 80 : 70; O.pitch = 12 * DEG; };
+  $('#obLookH').onclick = () => frameHorizon(((O.yaw / DEG) % 360 + 360) % 360, innerWidth < 760 ? 80 : 70);
   const sunJump = rise => { const t = nextSunEvent(rise); if (!t) { A.ui.toast(rise ? 'The Sun does not rise here within the next month.' : 'The Sun does not set here within the next month.'); return; }
     O.ms = t - 3 * 36e5; O.ev = null; setSpeed(3600); update(); lookAt({ alt: Math.max(horAt(O.now.sunAA.az), 0) + 6, az: O.now.sunAA.az }, Math.min(O.fov, 70));
     A.ui.toast(`${rise ? 'Sunrise' : 'Sunset'} on ${new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' })}, three hours from now at 1 hour/s`); };
@@ -475,12 +528,11 @@ async function enter(bridge, opts) {
   $('#obCoords').textContent = `${Math.abs(O.lat).toFixed(2)}°${O.lat >= 0 ? 'N' : 'S'}, ${Math.abs(O.lon).toFixed(2)}°${O.lon >= 0 ? 'E' : 'W'} · elevation ${(O.hor.elev / 1000 >= 0 ? '+' : '−') + Math.abs(O.hor.elev / 1000).toFixed(1)} km (LOLA)`;
   for (const el of [$('#slabels'), $('#sdock'), $('#obsbar')]) el.style.display = '';
   active = true; update();
-  // start facing Earth if it's up, otherwise the Sun, otherwise north; horizon in the lower third
-  O.fov = innerWidth < 760 ? 80 : 70; const n = O.now;
-  if (n.earthAA.alt > horAt(n.earthAA.az)) { O.yaw = n.earthAA.az * DEG; O.pitch = clamp(n.earthAA.alt - O.fov * 0.2, 10, 70) * DEG; }
-  else if (n.sunAA.alt > horAt(n.sunAA.az)) { O.yaw = n.sunAA.az * DEG; O.pitch = clamp(n.sunAA.alt - O.fov * 0.2, 10, 60) * DEG; }
-  else { O.yaw = 0; O.pitch = 15 * DEG; }
-  O.toggleDock(innerWidth >= 760); setH(); readout();
+  // Start with the ground in view, turned toward Earth if it's up (otherwise the Sun, otherwise north). If Earth is
+  // too high to fit above the skyline, a chip at the top edge points to it.
+  O.toggleDock(innerWidth >= 760); setH();
+  const n = O.now, t = n.earthAA.alt > horAt(n.earthAA.az) ? n.earthAA : n.sunAA.alt > horAt(n.sunAA.az) ? n.sunAA : { az: 0, alt: null };
+  frameStart(t.az, t.alt, innerWidth < 760 ? 80 : 70); readout();
   lastT = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
 }
 function exit() {
