@@ -709,7 +709,7 @@ function stepCall(now){const P=PHOTON,s=(now-S.call.t0)/1000;
   P.dots.forEach((d,i)=>d.position.set(callX(Math.max(0,s-i*0.018)),0,0));P.x=P.dots[0].position.x;
   const st=s<PH_T?'out':s<2*PH_T?'back':'done';
   if(st!==S.call.st){S.call.st=st;const T=PH_T.toFixed(2),R=(2*PH_T).toFixed(2);
-    $('#radioStatus').innerHTML=st==='out'?`<b>Outbound:</b> the call is crossing ${S.cmpD.toLocaleString('en-US')} km at the speed of light…`
+    $('#radioStatus').innerHTML=st==='out'?`<b>Outbound:</b> the call is crossing ${Math.round((PH_B-PH_A)*R_KM).toLocaleString('en-US')} km, surface to surface, at the speed of light…`
       :st==='back'?`<b>Arrived at the Moon after ${T} s.</b> The automatic reply leaves at once and is on its way back…`
       :`<b>Reply received on Earth after ${R} s</b> (${T} s each way). That is the shortest possible wait at this distance; a person answering would add their own reaction time.`}
   P.label=st==='out'?`Call → Moon · ${s.toFixed(2)} s`:st==='back'?`Reply → Earth · ${s.toFixed(2)} s`:`Reply received · ${(2*PH_T).toFixed(2)} s`;
@@ -717,7 +717,9 @@ function stepCall(now){const P=PHOTON,s=(now-S.call.t0)/1000;
 function setCmpDist(km){S.cmpD=km;PH_B=km/R_KM-EARTH_R;PH_T=(PH_B-PH_A)*R_KM/C_KMS;
   $$('#cmpDist .chip').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.d===km));
   const p=distLine.geometry.attributes.position;p.setX(1,km/R_KM-EARTH_R*1.6);p.needsUpdate=true;distLine.computeLineDistances();
-  if(S.cmp==='dist'){earthFg.position.set(km/R_KM,0,0);cmpNote()}PHOTON.t0=performance.now();S.dirty=true}
+  if(S.cmp==='dist'){earthFg.position.set(km/R_KM,0,0);cmpNote()}PHOTON.t0=performance.now();
+  if(S.call)S.call={t0:performance.now(),st:''};   // a call in flight restarts from Earth at the new distance
+  S.dirty=true}
 S.cmpD=384400;
 function sendCall(){if(S.cmp!=='dist')setCompare('dist');S.call={t0:performance.now(),st:''};PHOTON.grp.visible=true;
   if(innerWidth<760&&!$('#dock').classList.contains('min'))expandDock(false);S.dirty=true}
@@ -893,15 +895,15 @@ function dbgPaint(now){const dt=(now-DBG.last)/1000,ft=DBG.ft,avg=ft.reduce((a,b
   const om=window.LunaObs&&LunaObs.mem?LunaObs.mem():null,heap=performance.memory?performance.memory.usedJSHeapSize:0;
   const res=S.obs&&om&&om.active?om.note:(fineRes(rig.lat,rig.lon)?'region '+fineRes(rig.lat,rig.lon):`global grid ${(2*Math.PI*R_KM/moonU.texW.value).toFixed(2)} km`);
   DBG.el.lastChild.innerHTML=[`<b>Luna diagnostics</b>  <i>[m] measured · [est] estimate</i>`,
-    `fps            ${(DBG.frames/dt).toFixed(0).padStart(5)}  [m]`,
+    `fps            ${(DBG.frames/dt).toFixed(0).padStart(5)}  [m] (browser frames, not redraws)`,
     `frame ms       avg ${avg.toFixed(1)} · p95 ${pct(ft,.95).toFixed(1)} · max ${Math.max(...ft,0).toFixed(1)}  [m]`,
     `redraws/s      ${(DBG.renders/dt).toFixed(1).padStart(5)}  [m]  (frames actually rendered)`,
     `draw calls     ${DBG.renders?(DBG.calls/DBG.renders).toFixed(0):'–'} per redraw · triangles ${DBG.renders?Math.round(DBG.tris/DBG.renders).toLocaleString('en-US'):'–'}  [m]`,
-    `GPU time       ${DBG.tq?(g.length?`avg ${(g.reduce((a,b)=>a+b,0)/g.length).toFixed(2)} · p95 ${pct(g,.95).toFixed(2)} ms  [m]`:'waiting for samples'):'not exposed by this browser'}`,
+    `GPU time       ${DBG.tq?(g.length?`avg ${(g.reduce((a,b)=>a+b,0)/g.length).toFixed(2)} · p95 ${pct(g,.95).toFixed(2)} ms  [m] (scene renders only)`:'waiting for samples'):'not exposed by this browser'}`,
     `terrain mem    atlas ${MB(pb)} (${pn} patch${pn===1?'':'es'})${om?` · surface ${MB(om.tileBytes+om.regionBytes)} (${om.tiles} tiles, ${om.regions} regions)`:''}  [est]`,
     `JS heap        ${heap?MB(heap)+'  [m, Chrome]':'not exposed by this browser'}`,
     `terrain here   ${res}`,
-    `requests       ${DBG.pending} pending  [m]  · stale patch results discarded ${PATCH.stale||0}`].join('\n');
+    `fetches        ${DBG.pending} pending  [m] (started since overlay opened) · stale patch results discarded ${PATCH.stale||0}`].join('\n');
   DBG.frames=0;DBG.renders=0;DBG.calls=0;DBG.tris=0;DBG.last=now}
 addEventListener('keydown',e=>{if(e.key==='D'&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement||{}).tagName||''))DBG.on?dbgOff():dbgOn()});
 if(/[?&]debug=1\b/.test(location.search))setTimeout(dbgOn,0);
