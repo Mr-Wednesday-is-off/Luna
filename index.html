@@ -93,7 +93,7 @@ input[type=range]{width:100%;height:30px;accent-color:var(--acc);margin:0}
 #info ul{margin:0 0 10px;padding-left:18px}
 #info li{margin:0 0 4px}
 #info a{color:var(--acc2)}
-#info .actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+#info .actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}details.more,details.topic{margin:4px 0 10px;border:1px solid var(--line);border-radius:11px;background:rgba(255,255,255,.02)}details.more>summary,details.topic>summary{cursor:pointer;list-style:none;padding:10px 12px;font-weight:600;display:flex;align-items:center;gap:8px;min-height:44px;box-sizing:border-box}details.more>summary::-webkit-details-marker,details.topic>summary::-webkit-details-marker{display:none}details.more>summary::before,details.topic>summary::before{content:'›';display:inline-block;width:12px;color:var(--acc2);font-size:18px;line-height:1;transition:transform .15s}details[open].more>summary::before,details[open].topic>summary::before{transform:rotate(90deg)}details.more>:not(summary),details.topic>:not(summary){margin-left:14px;margin-right:14px}details.more .actions,details.topic .actions{margin:4px 14px 10px;display:flex;flex-wrap:wrap;gap:6px}details.topic p{margin:0 14px 10px;line-height:1.5}details.topic .note{margin-bottom:12px}#learnList{margin-top:8px}
 #info table{width:100%;border-collapse:collapse;font-size:14px;margin:0 0 10px}
 #info td{padding:5px 0;border-bottom:1px solid var(--line);vertical-align:top}
 #info td:last-child{text-align:right;font-variant-numeric:tabular-nums}
@@ -113,7 +113,7 @@ details[open] summary{margin-bottom:6px}
 #coords{padding:8px 12px;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums;line-height:1.4;max-width:300px}
 #coords b{color:var(--ink);font-weight:500}
 #navbtns{display:flex;flex-direction:column;gap:6px;padding:6px;align-items:center}
-#navbtns button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font-size:13px}
+#navbtns button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font-size:13px}#navbtns #bareBtn svg{display:block;margin:auto}#navbtns #bareBtn[aria-pressed=true]{background:var(--acc);border-color:var(--acc)}body.bare #labels,body.bare #coords{display:none!important}#top:has(#results.show){z-index:7}
 #compass svg{display:block;margin:auto}
 #tiltWrap{display:none;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--mute)}
 #tiltWrap.show{display:flex}
@@ -191,6 +191,7 @@ details[open] summary{margin-bottom:6px}
     <button role="tab" aria-selected="false" data-pane="pLight">Sunlight</button>
     <button role="tab" aria-selected="false" data-pane="pLayers">Labels</button>
     <button role="tab" aria-selected="false" data-pane="pCompare">Compare</button>
+    <button role="tab" aria-selected="false" data-pane="pLearn">Learn</button>
   </div>
 
   <div class="pane on" id="pView">
@@ -269,7 +270,8 @@ details[open] summary{margin-bottom:6px}
         <button class="chip" data-l="robotic" aria-pressed="true"><i style="background:#fff;border-radius:2px"></i>Robotic landers</button>
         <button class="chip" data-l="impact" aria-pressed="true"><i style="border:1.5px solid var(--crash)"></i>Crashes &amp; impacts</button>
         <button class="chip" data-l="grid" aria-pressed="false">Lat/long grid</button>
-      </div></div>
+      </div>
+      <div class="btnrow" style="margin-top:8px"><button class="btn" id="bareToggle" style="grid-column:1/-1">Hide all labels and markers</button></div></div>
     <p class="note">Tap any label for its story. Tap open ground for coordinates, elevation and what you're standing in. Labels appear as you zoom in.</p>
     <div class="row"><div class="lab">All landing sites</div><div id="siteList" class="chips"></div></div>
   </div>
@@ -281,6 +283,11 @@ details[open] summary{margin-bottom:6px}
     <div class="row"><div class="lab">Moon size relative to its planet</div><div id="ratios"></div>
       <p class="note">Each planet is drawn the same size so you can compare how big its largest moon is next to it. Among the eight planets, our Moon is by far the largest relative to its host. Pluto's Charon is relatively bigger still, so the "unique in the solar system" claim needs the word <em>planets</em>.</p></div>
   </div>
+  <div class="pane" id="pLearn">
+    <div class="row"><div class="lab">Moon 101</div>
+      <p class="note" style="margin-top:0">Short reads on how the Moon works. The buttons fly the globe to an example. Feature cards with a story have a "Learn more" section too.</p>
+      <div id="learnList"><p class="note">Loading…</p></div></div>
+  </div>
 </section>
 
 <aside id="info" class="glass" aria-live="polite"></aside>
@@ -288,6 +295,7 @@ details[open] summary{margin-bottom:6px}
 <div id="hud">
   <div id="coords" class="glass"></div>
   <div id="navbtns" class="glass">
+    <button id="bareBtn" aria-pressed="false" aria-label="Hide all labels and markers" title="Hide all labels and markers"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 6h10M4 11h7M4 16h9"/><path id="bareSlash" d="M3 19L19 3" stroke="#e58a6a" style="display:none"/></svg></button>
     <button id="compass" aria-label="Point north up"><svg width="22" height="22" viewBox="0 0 22 22"><g id="needle"><path d="M11 2 L14 11 L8 11 Z" fill="#e58a6a"/><path d="M11 20 L14 11 L8 11 Z" fill="#a19e98"/></g></svg></button>
     <button id="zin" aria-label="Zoom in">+</button>
     <button id="zout" aria-label="Zoom out">−</button>
@@ -359,7 +367,7 @@ precision highp float; precision highp sampler2D;
 uniform sampler2D colorMap; uniform sampler2D reliefMap;
 uniform vec3 sunDir; uniform vec3 earthDir; uniform vec3 camPos;
 uniform float exposure, exag, viewMode, shadeMode, shadowsOn, earthshine, earthPhase, texW, gridOn, selR, synthOn, nightLight, minK;
-uniform vec3 selC; uniform vec2 colSize; uniform vec2 relSize;
+uniform vec3 selC; uniform vec2 colSize; uniform vec2 relSize; uniform sampler2D selMask; uniform float selMaskOn, selDash, selA;
 uniform sampler2D patchRelief; uniform vec4 patchXf; uniform vec4 patchHole; uniform float patchOn, patchLod, patchTex;
 varying vec2 vUv; varying vec3 vN; varying vec3 vW;
 #ifdef PATCH
@@ -542,12 +550,20 @@ void main(){
   if(selR>0.0){
     float ang=2.0*asin(min(length(U-selC)*0.5,1.0)); float w=max(fwidth(ang),1e-6)*1.6;
     float ring=1.0-smoothstep(0.0,w,abs(ang-selR));
-    col=mix(col,vec3(0.45,0.75,1.0),ring*0.9);
+    if(selDash>0.0){ // dashed: a rough extent for a feature that isn't round
+      vec3 t1=normalize(abs(selC.y)<0.99?cross(selC,vec3(0.0,1.0,0.0)):cross(selC,vec3(1.0,0.0,0.0))),t2=cross(selC,t1),q=U-selC;
+      ring*=step(0.45,fract(atan(dot(q,t2),dot(q,t1))*5.73)); }
+    col=mix(col,vec3(0.45,0.75,1.0),ring*0.72*selA);
+  }
+  if(selMaskOn>0.0){ // traced sea outline: R = this sea, G = any lava (G high on both sides = a join between seas)
+    vec2 mt=texture2D(selMask,vUv).rg; float e=1.0-smoothstep(0.0,max(fwidth(mt.r),1e-4)*1.4,abs(mt.r-0.5));
+    float join=smoothstep(0.78,0.97,mt.g),dash=step(0.5,fract((vUv.x*2048.0-vUv.y*1024.0)/9.0));
+    col=mix(col,vec3(0.45,0.75,1.0),e*selA*mix(0.72,0.38*dash,join));
   }
   gl_FragColor=vec4(col,1.0);
 }`;
 const moonU={colorMap:{value:null},reliefMap:{value:null},sunDir:{value:new THREE.Vector3(1,0,0)},earthDir:{value:new THREE.Vector3(1,0,0)},camPos:{value:new THREE.Vector3()},
-  exposure:{value:2},exag:{value:1},viewMode:{value:0},shadeMode:{value:0},shadowsOn:{value:1},earthshine:{value:0},earthPhase:{value:0},texW:{value:4096},gridOn:{value:0},selR:{value:0},selC:{value:new THREE.Vector3(1,0,0)},synthOn:{value:0},nightLight:{value:0},minK:{value:25},patchRelief:{value:null},patchXf:{value:new THREE.Vector4(0,0,1,1)},patchHole:{value:new THREE.Vector4(0,0,0,0)},patchOn:{value:0},patchLod:{value:2},patchTex:{value:0},colSize:{value:new THREE.Vector2(4096,2048)},relSize:{value:new THREE.Vector2(4096,2048)}};
+  exposure:{value:2},exag:{value:1},viewMode:{value:0},shadeMode:{value:0},shadowsOn:{value:1},earthshine:{value:0},earthPhase:{value:0},texW:{value:4096},gridOn:{value:0},selR:{value:0},selC:{value:new THREE.Vector3(1,0,0)},selMask:{value:(()=>{const d=new THREE.DataTexture(new Uint8Array(4),1,1);d.needsUpdate=true;return d})()},selMaskOn:{value:0},selDash:{value:0},selA:{value:1},synthOn:{value:0},nightLight:{value:0},minK:{value:25},patchRelief:{value:null},patchXf:{value:new THREE.Vector4(0,0,1,1)},patchHole:{value:new THREE.Vector4(0,0,0,0)},patchOn:{value:0},patchLod:{value:2},patchTex:{value:0},colSize:{value:new THREE.Vector2(4096,2048)},relSize:{value:new THREE.Vector2(4096,2048)}};
 const moonMat=new THREE.ShaderMaterial({uniforms:moonU,vertexShader:MOON_VS,fragmentShader:MOON_FS});
 moonMat.extensions={derivatives:true};
 let moon=null;
@@ -795,6 +811,13 @@ function stepSpin(dt){if(!spin)return;pan(spin.vx*dt,spin.vy*dt);const f=Math.ex
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||S.obs)return;const k=e.key;
   if(k==='ArrowLeft')pan(40,0);else if(k==='ArrowRight')pan(-40,0);else if(k==='ArrowUp')pan(0,40);else if(k==='ArrowDown')pan(0,-40);
   else if(k==='+'||k==='=')zoom(0.8);else if(k==='-')zoom(1.25);else if(k==='q')turn(0.1);else if(k==='e')turn(-0.1);else if(k==='Escape')closeInfo()});
+function setBare(on){S.bare=on;document.body.classList.toggle('bare',on);const b=$('#bareBtn');b.setAttribute('aria-pressed',on);
+  b.setAttribute('aria-label',on?'Show labels and markers':'Hide all labels and markers');b.title=b.getAttribute('aria-label');$('#bareSlash').style.display=on?'':'none';
+  $('#bareToggle').textContent=on?'Show labels and markers again':'Hide all labels and markers';try{localStorage.setItem('luna-bare',on?'1':'0')}catch(e){}
+  if(on){closeInfo();moonU.gridOn.value=0}else moonU.gridOn.value=S.grid?1:0;S.dirty=true}
+$('#bareBtn').onclick=()=>{setBare(!S.bare);toast(S.bare?'Labels and markers hidden. Tap the same button to bring them back':'Labels and markers back')};
+$('#bareToggle').onclick=()=>setBare(!S.bare);
+try{if(localStorage.getItem('luna-bare')==='1')setTimeout(()=>setBare(true),0)}catch(e){}
 $('#zin').onclick=()=>zoom(0.6);$('#zout').onclick=()=>zoom(1.6);
 $('#compass').onclick=()=>{northUp();rig.tilt=0;$('#tilt').value=0;updateCamera()};
 $('#tilt').oninput=e=>{rig.tilt=clamp(+e.target.value*DEG,0,maxTilt());updateCamera()};
@@ -869,14 +892,19 @@ function updateLabels(){
 const info=$('#info');
 function openInfo(html){info.innerHTML='<button class="close" aria-label="Close">×</button>'+html;info.classList.add('show');document.body.classList.add('infoOpen');info.scrollTop=0;
   info.querySelector('.close').onclick=closeInfo}
-function closeInfo(){info.classList.remove('show');document.body.classList.remove('infoOpen');S.sel=null;moonU.selR.value=0;S.dirty=true}
+function closeInfo(){info.classList.remove('show');document.body.classList.remove('infoOpen');S.sel=null;moonU.selR.value=0;moonU.selMaskOn.value=0;S.dirty=true}
 function elevStr(lat,lon){const h=hFine(lat,lon)/1000;return `${h>=0?'+':'−'}${Math.abs(h).toFixed(1)} km`}
 function select(it,doFly=true){
   S.sel=it;moonU.selC.value.copy(ll2v(it.lat,it.lon));moonU.selR.value=it.isSite||it.kind?0:Math.max((it.d||0)/2/R_KM,0);
+  const seaI=!it.kind&&it.type==='mare'&&OUTL.data?FEATS.findIndex(f=>f.name===it.name):-1;
+  moonU.selMaskOn.value=0;moonU.selDash.value=!it.kind&&LONG_TYPES.has(it.type)?1:0;
+  if(seaI>=0&&outlineTex(seaI)){moonU.selMask.value=OUTL.tex;moonU.selMaskOn.value=1;moonU.selR.value=0}
+  moonU.selA.value=0;S.selT=performance.now();
   const r=it.kind?0.13:Math.max((it.d||10)/R_KM*1.9,0.03);
   if(doFly){if(S.cmp!=='off')setCompare('off');flyTo(it.lat,it.lon,Math.min(r,3.2))}
   if(it.kind)openInfo(siteHTML(it));else openInfo(featHTML(it));
   info.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>act(b.dataset.act,it));
+  wireShow(info);
   if(S.mode===3){const at=info.querySelector('.facts')||info.querySelector('.en');const d=document.createElement('div');d.id='minRead';
     const big=!it.kind&&(it.d||0)>150,h=big?'Colour reading at its centre':'Colour reading';
     d.innerHTML=`<h3>${h}</h3><p class="note">Reading the colour…</p>`;at.after(d);
@@ -886,9 +914,45 @@ function select(it,doFly=true){
 function featHTML(f){
   return `<h2>${esc(f.name)}</h2>${f.en?`<p class="en">${esc(f.en)}</p>`:'<p class="en">&nbsp;</p>'}
   <div class="facts"><span>${esc(TYPE_LABEL[f.type]||f.type)}</span>${f.d&&f.d>=1?`<span>${fmtKm(f.d)} across</span>`:''}<span>${fmtLat(f.lat)}, ${fmtLon(f.lon)}</span><span>Centre elevation ${elevStr(f.lat,f.lon)}</span>${f.age?`<span>${esc(f.age)}</span>`:''}</div>
-  <p>${esc(f.text)}</p>
+  <p>${esc(f.text)}</p>${learnHTML(f.name)}
   <div class="actions"><button class="btn pri" data-act="stand">Stand here</button><button class="btn" data-act="rake">Light it from low sun</button><button class="btn" data-act="topo">See its topography</button><button class="btn" data-act="tilt">Tilt for a side view</button></div>
-  <p class="note" style="margin-top:12px">Position and size: ${esc(f.src)}. Elevation: LOLA, relative to a 1,737.4 km sphere.</p>`}
+  <p class="note" style="margin-top:12px">Position and size: ${esc(f.src)}. Elevation: LOLA, relative to a 1,737.4 km sphere.${outlineNote(f)}</p>`}
+/* ---------- Learn more, Moon 101 and outlines ---------- */
+let LEARN=null;const OUTL={data:null,w:0,h:0,tex:null,buf:null,cur:-1};
+const LONG_TYPES=new Set(['valley','mountain']);   // not round: their catalogue circle is drawn dashed
+function outlineNote(f){
+  if(f.type==='mare'&&OUTL.data)return ' Outline traced from the dark lava in the LRO colour map; dashed where this sea runs into another, since the line between joined seas is a naming convention, not a feature.';
+  if(LONG_TYPES.has(f.type))return ' The dashed circle shows its catalogue size only; this feature isn\'t round.';
+  return ''}
+function outlineTex(idx){
+  const {w,h,data}=OUTL;if(!data)return null;if(OUTL.cur===idx)return OUTL.tex;
+  const a=OUTL.buf||(OUTL.buf=new Uint8Array(w*h*4));
+  for(let y=0;y<h;y++){const sr=(h-1-y)*w*4,dr=y*w*4;for(let x=0;x<w*4;x+=4){a[dr+x]=data[sr+x]===idx+1?255:0;a[dr+x+1]=data[sr+x+1]}}
+  if(!OUTL.tex){OUTL.tex=new THREE.DataTexture(a,w,h,THREE.RGBAFormat);OUTL.tex.magFilter=OUTL.tex.minFilter=THREE.LinearFilter;OUTL.tex.wrapS=THREE.RepeatWrapping;OUTL.tex.generateMipmaps=false}
+  OUTL.tex.needsUpdate=true;OUTL.cur=idx;return OUTL.tex}
+const showBtns=arr=>arr&&arr.length?`<div class="actions">${arr.map(s=>`<button class="btn" data-show="${esc(JSON.stringify(s))}">${esc(s.label)}</button>`).join('')}</div>`:'';
+const linkList=arr=>arr&&arr.length?`<p class="note">Read more: ${arr.map(l=>`<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join(' · ')}</p>`:'';
+function learnHTML(name){const L=LEARN&&LEARN.features[name];if(!L)return '';
+  return `<details class="more"><summary>Learn more</summary>${L.more.map(p=>`<p>${esc(p)}</p>`).join('')}${showBtns(L.show)}${linkList(L.links)}</details>`}
+function wireShow(root){root.querySelectorAll('[data-show]').forEach(b=>b.onclick=()=>showAct(JSON.parse(b.dataset.show)))}
+function showAct(s){
+  if(s.topic)return openTopic(s.topic);
+  if(innerWidth<760&&!$('#dock').classList.contains('min'))expandDock(false);
+  if(s.feat){const f=FEATS.find(x=>x.name===s.feat);if(f)select({...f,isSite:false})}
+  else if(s.go){closeInfo();const b=document.querySelector(`#dock [data-go="${s.go}"]`);if(b)b.click()}
+  else if(s.mode!=null){setMode(s.mode);toast(s.mode===2?'Topography: colour shows height':'View changed')}}
+function openTopic(id){const tb=document.querySelector('#tabs [data-pane="pLearn"]');if(tb)tb.click();
+  const d=document.getElementById('topic-'+id);if(d){d.open=true;setTimeout(()=>d.scrollIntoView({block:'start',behavior:'smooth'}),60)}}
+function renderLearn(){const box=$('#learnList');if(!LEARN){box.innerHTML='<p class="note">Couldn\'t load the Moon 101 notes.</p>';return}
+  box.innerHTML=LEARN.topics.map(tp=>`<details class="topic" id="topic-${esc(tp.id)}"><summary>${esc(tp.title)}</summary>${tp.body.map(p=>`<p>${esc(p)}</p>`).join('')}${showBtns(tp.show)}${linkList(tp.links)}</details>`).join('');
+  wireShow(box)}
+async function loadLearn(){
+  try{LEARN=await (await fetch('learn.json')).json()}catch(e){LEARN=null}
+  renderLearn();
+  try{const bm=await createImageBitmap(await (await fetch('outlines.png')).blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
+    const c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(bm,0,0);
+    OUTL.data=g.getImageData(0,0,c.width,c.height).data;OUTL.w=c.width;OUTL.h=c.height}catch(e){OUTL.data=null}
+  if(S.sel&&!S.sel.kind&&!S.sel.isSite&&info.classList.contains('show'))select(S.sel,false)}
 function siteHTML(s){
   const kindTxt={crewed:'Crewed landing',robotic:'Robotic lander',rover:'Lander + rover',sample:'Robotic sample return',impact:'Impact / crash'}[s.kind];
   return `<h2>${esc(s.name)}</h2><p class="en">${esc(s.who)} · ${esc(s.date)}</p>
@@ -907,7 +971,7 @@ function act(a,it){
   if(a==='tilt'){const r=it.kind?0.06:Math.max((it.d||20)/R_KM*1.3,0.01);flyTo(it.lat,it.lon,r,{tilt:58*DEG,head:0})}
 }
 function showLocation(lat,lon,inside){
-  S.sel=null;moonU.selR.value=0;
+  S.sel=null;moonU.selR.value=0;moonU.selMaskOn.value=0;
   const near=SITES.map(s=>({s,d:angDist(lat,lon,s.lat,s.lon)*R_KM})).sort((a,b)=>a.d-b.d)[0];
   const sunE=Math.asin(clamp(ll2v(lat,lon).dot(moonU.sunDir.value),-1,1))/DEG;
   openInfo(`<h2>${fmtLat(lat)}, ${fmtLon(lon)}</h2><p class="en">${Math.abs(lon)<=90?'Near side (faces Earth)':'Far side (always faces away from Earth)'}</p>
@@ -1020,7 +1084,7 @@ function aboutHTML(){setTimeout(appBox,0);return `<h2>The Moon, by the numbers</
 <li>Lighting: McEwen's lunar-Lambert photometric law plus an opposition-surge term, calibrated so a half Moon is ~8% as bright as full, matching measured values.</li>
 <li>Names: IAU Gazetteer. Landing coordinates: LROC surveys and mission releases; crash sites approximate.</li>
 <li>Tonight's Moon (View tab) uses the real phase, libration, the Sun's true height above the lunar equator and the Moon's tilt on the sky for any date and place. It agrees with the worked example in Meeus's <i>Astronomical Algorithms</i> to within 0.03°. The manual Sun slider keeps the Sun over the equator. Not modelled: detail finer than the data.</li></ul></details>`}
-$('#aboutBtn').onclick=()=>{if(S.obs&&window.LunaObs)return window.LunaObs.about();if(S.chapter==='orbit'&&window.LunaOrbit)return window.LunaOrbit.about();if(S.chapter==='origin'&&window.LunaOrigin)return window.LunaOrigin.about();S.sel=null;moonU.selR.value=0;openInfo(aboutHTML())};
+$('#aboutBtn').onclick=()=>{if(S.obs&&window.LunaObs)return window.LunaObs.about();if(S.chapter==='orbit'&&window.LunaOrbit)return window.LunaOrbit.about();if(S.chapter==='origin'&&window.LunaOrigin)return window.LunaOrigin.about();S.sel=null;moonU.selR.value=0;moonU.selMaskOn.value=0;openInfo(aboutHTML())};
 /* ---------- Tonight's Moon: real phase, libration and orientation for a date and place ----------
    Moon and Sun from the same low-precision lunar theory as the Orbit chapter (Meeus-style series). Libration and the
    sub-solar point use Meeus, Astronomical Algorithms ch. 53 (optical libration); the lunar pole direction is the IAU
@@ -1276,6 +1340,7 @@ function frame(now){
   if(spin&&!ptrs.size)stepSpin(dt);
   if(S.anim){S.sun-=dt/1000*6;if(S.sun<-180)S.sun+=360;$('#sun').value=Math.round(S.sun);updateSun()}
   if(S.headlight)updateSun();
+  if(S.selT){const a=Math.min(1,(now-S.selT)/450);moonU.selA.value=a*a*(3-2*a);S.dirty=true;if(a>=1)S.selT=0}
   if(S.dirty){
     renderer.clear();renderer.render(bg,bgCam);renderer.clearDepth();renderer.render(scene,cam);
     updateLabels();updateCmpLabels();showCoords();S.dirty=false;
@@ -1297,7 +1362,7 @@ function frame(now){
     rig.r=fitR();rig.lat=0;rig.lon=0;buildLabels();buildSiteList();resize();updateSun();updateBright();setMode(0);
     if(innerWidth<760)expandDock(false);
     requestAnimationFrame(t=>{lastT=t;frame(t)});
-    setTimeout(()=>$('#loader').classList.add('hide'),150);
+    setTimeout(()=>$('#loader').classList.add('hide'),150);loadLearn();
     if(location.hash.startsWith('#orbit'))setChapter('orbit',location.hash.slice(7)||undefined);
     else if(location.hash.startsWith('#origin'))setChapter('origin',location.hash.slice(8)||undefined);
   }catch(e){console.error(e);msg.textContent='Could not load the lunar maps. Reload to try again.'}

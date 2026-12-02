@@ -1,0 +1,320 @@
+{
+  "note": "Long-form 'Learn more' text for feature cards, and the Moon 101 topics. Plain text; each string in 'more' or 'body' is one paragraph. 'show' buttons: feat = select a feature by name, go = near/far/north/south view, mode = map mode (2 = topography). Every number here comes from the linked sources.",
+  "features": {
+    "Jackson": {
+      "more": [
+        "Jackson is 71 km across and sits at about 22°N, 163°W, close to the middle of the far side, so it never faces Earth. The Moon's slight wobble (libration) lets us see only about 8° past the near side's edge, and Jackson is some 65° beyond that. Everything we know about it comes from spacecraft.",
+        "It is one of the most eye-catching craters on the far side because of its rays. A bright skirt of fresh material covers the ground out to about one crater-width, and beyond that the rays spread for hundreds of kilometres in broad arcs to the northeast and southwest, with a narrower one to the south-southeast. Some observers read that lopsided pattern as a sign the impactor came in at a slant.",
+        "Bright rays are a clock. Fresh rock thrown out by an impact is pale, and it slowly darkens as micrometeorites and the solar wind 'weather' it, so rays fade over roughly a billion years. Jackson's are still crisp, which places it in the youngest period of lunar history (the Copernican). Crater counts on its ejecta give ages of very roughly 100 to 150 million years, with wide error bars.",
+        "Before the IAU named it in 1970 it was just 'Crater 144'. The name honours John Jackson (1887–1958), a Scottish astronomer who measured star positions and distances at the Royal Observatory and the Cape of Good Hope. LRO close-ups show a jumble of light and dark rock in its central peaks, and cracked sheets of frozen impact melt on its floor."
+      ],
+      "links": [
+        {"label": "LROC: Jackson Emerges", "url": "https://lroc.im-ldi.com/images/931"},
+        {"label": "Jackson (crater), Wikipedia", "url": "https://en.wikipedia.org/wiki/Jackson_(crater)"}
+      ]
+    },
+    "Tycho": {
+      "more": [
+        "Tycho is 85 km across with a central peak about 2 km high, and at roughly 110 million years old it is one of the youngest large craters on the Moon. Its rays are the brightest on the near side and reach more than 1,500 km; at full Moon you can see them with binoculars, radiating from the southern highlands like the seams of a peeled orange.",
+        "Its age comes, indirectly, from Apollo 17. Astronauts sampled a landslide (the 'light mantle') and a cluster of small craters in the Taurus-Littrow valley that are thought to have been made by debris from Tycho, some 2,000 km away. Dating those samples dated the crater.",
+        "Its floor is covered in cracked, ropy sheets of impact melt that pooled and froze. In 1968 Surveyor 7 landed on Tycho's northern ejecta blanket, the only Surveyor to land in the rough highlands."
+      ],
+      "links": [{"label": "Tycho, Wikipedia", "url": "https://en.wikipedia.org/wiki/Special:Search?search=Tycho%20lunar%20crater"}],
+      "show": [{"label": "Compare with an older crater: Copernicus", "feat": "Copernicus"}]
+    },
+    "Copernicus": {
+      "more": [
+        "Copernicus is a textbook 'complex' crater, about 93 km wide and nearly 4 km deep. Above about 20 km across, the rebound of the impact lifts a central peak, and the walls slump inward in giant terraces. Smaller craters stay simple bowls.",
+        "Apollo 12 landed about 380 km to the south and picked up material from one of its rays, which dated the crater to about 800 million years. Its rays are fainter than Tycho's because they have had about seven times longer to weather. The youngest period of lunar history, the Copernican, is named after it.",
+        "Look at its terraced walls with low sun ('Light it from low sun' on the card): the relief here is LOLA laser altimetry, so the shadows are real."
+      ],
+      "links": [{"label": "Copernicus, Wikipedia", "url": "https://en.wikipedia.org/wiki/Special:Search?search=Copernicus%20lunar%20crater"}],
+      "show": [{"label": "Younger: Tycho", "feat": "Tycho"}, {"label": "Much older: Clavius", "feat": "Clavius"}]
+    },
+    "Aristarchus": {
+      "more": [
+        "At 40 km across, Aristarchus is small, but it reflects nearly twice as much light as most of the Moon. Its walls cut through fresh, pale rock, and the crater is young enough that the surface hasn't darkened yet. On a crescent Moon it can sometimes be picked out in earthshine alone.",
+        "It sits on the edge of the Aristarchus Plateau, a raised block blanketed by dark volcanic glass beads from fire-fountain eruptions, and cut by Vallis Schröteri, the largest winding lava channel on the Moon. Few places pack so much volcanic history into one view.",
+        "Many historical reports of 'transient lunar phenomena', brief glows or colour changes, cluster here. None has been confirmed with modern instruments. Spacecraft have detected radon gas leaking from the interior in this region, which shows the area does vent, but not that the reported glows were real."
+      ],
+      "links": [{"label": "Aristarchus, Wikipedia", "url": "https://en.wikipedia.org/wiki/Special:Search?search=Aristarchus%20crater%20Moon"}],
+      "show": [{"label": "The lava channel next door: Vallis Schröteri", "feat": "Vallis Schröteri"}]
+    },
+    "Giordano Bruno": {
+      "more": [
+        "Giordano Bruno is a 22 km far-side crater just beyond the northeastern limb, so libration can bring its rays into view from Earth. Crater counts on its ejecta put it at only about 1 to 10 million years old, one of the youngest craters of its size on the Moon.",
+        "In 1976 it was suggested that five monks in Canterbury recorded its formation on 18 June 1178, when they described the horn of the crescent Moon splitting and spewing fire. It's a wonderful story, but an impact this big would have thrown up so much debris that Earth would have seen a meteor storm lasting about a week, and nobody wrote that down anywhere. Most researchers now think the monks saw a meteor that happened to line up with the Moon."
+      ],
+      "links": [{"label": "Giordano Bruno, Wikipedia", "url": "https://en.wikipedia.org/wiki/Special:Search?search=Giordano%20Bruno%20crater"}]
+    },
+    "Messier": {
+      "more": [
+        "Most craters are round no matter which way the impactor came from, because it arrives so fast (often 15–20 km/s) that it behaves less like a bullet and more like a point explosion: the energy spreads out evenly and digs a round hole. Lab experiments in the 1970s, firing small projectiles at lunar-like targets, found that craters stay round down to impact angles of about 15° above the horizon.",
+        "Below that, things get strange, and Messier is the classic example. A projectile coming in from the east at only a few degrees grazed the surface, gouging the elongated crater Messier (about 14 km long) with ejecta thrown sideways in 'butterfly wings'. Part of it apparently ricocheted downrange to make Messier A, which trails two long, straight rays westward like a comet's tail.",
+        "The pair sits in Mare Fecunditatis. In a backyard telescope they look like two tiny craters, but they are a record of one of the shallowest impacts on the near side."
+      ],
+      "links": [
+        {"label": "Sky & Telescope: Messier on the Moon", "url": "https://skyandtelescope.org/observing/celestial-objects-to-watch/messier-on-the-moon/"},
+        {"label": "Apollo Image Archive: Messier and Messier A", "url": "https://apollo.im-ldi.com/LIW/20081028.html"}
+      ]
+    },
+    "Shackleton": {
+      "more": [
+        "Because the Moon's axis is tilted only 1.5° to its path around the Sun, the Sun always skims the horizon at the poles. The floor of Shackleton, about 4 km below its rim, has not seen direct sunlight for billions of years, while parts of the rim are lit for most of the year. Those rim 'peaks of near-eternal light' would give a base steady solar power, a few kilometres from permanent shadow.",
+        "Permanently shadowed craters can stay below about −200 °C, cold enough to hold water ice delivered by comets, asteroids or the solar wind. LRO's laser altimeter found Shackleton's floor slightly brighter than its surroundings, which fits a small amount of frost mixed into the soil, though it can't prove it.",
+        "Stand on the surface here (the button on the card) to see how low the Sun really is: it never climbs more than a couple of degrees, and the crater's own walls block it from the floor."
+      ],
+      "links": [{"label": "Shackleton, Wikipedia", "url": "https://en.wikipedia.org/wiki/Special:Search?search=Shackleton%20crater%20Moon"}],
+      "show": [{"label": "Where ice was confirmed: Cabeus", "feat": "Cabeus"}]
+    },
+    "Clavius": {
+      "more": [
+        "Clavius is about 230 km across and roughly 4 billion years old, one of the largest craters on the near side. It has been hit so many times since that its rim is worn and its floor carries an arc of smaller craters that shrink in size from one side to the other. It is easy to find in binoculars between first and third quarter.",
+        "In 2020, NASA's SOFIA, a telescope flying in a Boeing 747, detected the infrared signature of water molecules in Clavius's sunlit soil: about 100 to 400 parts per million, roughly a 12-ounce bottle of water spread through a cubic metre of soil. That is drier than the Sahara, but it showed water isn't confined to the dark polar craters.",
+        "Science-fiction fans know it as the site of the fictional Clavius Base in 2001: A Space Odyssey."
+      ],
+      "links": [
+        {"label": "NASA: SOFIA discovers water on sunlit surface of Moon", "url": "https://www.nasa.gov/news-release/nasas-sofia-discovers-water-on-sunlit-surface-of-moon/"},
+        {"label": "NASA SVS: The Moon's Clavius Crater", "url": "https://svs.gsfc.nasa.gov/4868"}
+      ]
+    },
+    "South Pole–Aitken basin": {
+      "more": [
+        "South Pole–Aitken (SPA) is about 2,500 km across, wider than the distance from New York to Denver, and it formed about 4.2 to 4.3 billion years ago. It is the largest confirmed impact basin in the solar system. The impact may have punched through the crust toward the mantle, and the basin floor is richer in iron than the surrounding highlands, which you can see in the Minerals view.",
+        "In June 2024 China's Chang'e 6 landed in the Apollo basin inside SPA and returned 1,935 g of soil, the first samples ever brought back from the far side. Its lava fragments are about 2.8 billion years old, showing the far side was volcanic later than many expected, and one rock fragment dates to about 4.2 billion years.",
+        "Switch to Topography to see it: a vast depression covering much of the southern far side. It holds the Moon's lowest point."
+      ],
+      "links": [{"label": "Chinese Academy of Sciences: first far-side samples", "url": "https://english.cas.cn/newsroom/news--archives/2024/research-news/202409/t20240924_1130050.shtml"}],
+      "show": [{"label": "See it in topography", "mode": 2}, {"label": "Chang'e 4's crater: Von Kármán", "feat": "Von Kármán"}]
+    },
+    "Orientale basin": {
+      "more": [
+        "Orientale is about 930 km across its outer ring and about 3.8 billion years old, the youngest of the Moon's giant basins. Its three concentric rings of mountains are the clearest example anywhere of a 'multi-ring basin', the shape very large impacts leave once the crust collapses and rebounds.",
+        "Because little lava filled it, its structure is exposed, so scientists treat it as the model for older basins like Imbrium whose rings are buried. NASA's twin GRAIL spacecraft mapped its gravity in detail in 2012 to work out how the rings formed.",
+        "From Earth it lies right on the western edge of the disc, so it's only glimpsed edge-on when libration tips it toward us."
+      ],
+      "links": [{"label": "Mare Orientale, Wikipedia", "url": "https://en.wikipedia.org/wiki/Special:Search?search=Mare%20Orientale"}],
+      "show": [{"label": "A buried basin like it: Mare Imbrium", "feat": "Mare Imbrium"}]
+    },
+    "Mare Imbrium": {
+      "more": [
+        "The Imbrium impact, about 3.9 billion years ago, was one of the largest events in the Moon's history. The basin's rim is still visible as mountain ranges: the Apennines (Montes Apenninus) to the southeast, the Alps (Montes Alpes) to the northeast and the Carpathians to the south. Mons Pico and other lone peaks are bits of a buried inner ring.",
+        "Debris from Imbrium carved long grooves and ridges across the near side, all pointing back toward it, a pattern geologists call Imbrium sculpture. The dark lava you see came later, over hundreds of millions of years, so the basin is much older than its surface.",
+        "Several missions landed in or near it: Luna 17 delivered Lunokhod 1, the first rover on another world, in 1970, Apollo 15 landed at its eastern edge in 1971, and Chang'e 3 brought the Yutu rover here in 2013."
+      ],
+      "links": [{"label": "Mare Imbrium, Wikipedia", "url": "https://en.wikipedia.org/wiki/Special:Search?search=Mare%20Imbrium"}],
+      "show": [{"label": "Part of its rim: Montes Apenninus", "feat": "Montes Apenninus"}, {"label": "A peak of its inner ring: Mons Pico", "feat": "Mons Pico"}]
+    },
+    "Oceanus Procellarum": {
+      "more": [
+        "The Ocean of Storms covers about 4 million km², roughly a tenth of the Moon's surface. Unlike most maria it has no clear basin rim. Gravity data from GRAIL show a rectangle of buried rifts around it instead, more like the crust cracked and leaked than a single giant crater.",
+        "This region is unusually rich in heat-producing radioactive elements (the KREEP mix), which is probably why its volcanoes stayed active longest. Basalt collected here by Chang'e 5 in 2020 is about 2 billion years old, close to a billion years younger than any Apollo lava.",
+        "It has a long landing history: Luna 9 made the first soft landing on the Moon here in 1966, followed by Surveyors 1 and 3, Apollo 12 in 1969 and Chang'e 5."
+      ],
+      "links": [
+        {"label": "Physics Today: three glass beads and lunar volcanism", "url": "https://physicstoday.aip.org/news/three-glass-beads-bring-into-question-the-timeline-of-lunar-volcanism"},
+        {"label": "Oceanus Procellarum, Wikipedia", "url": "https://en.wikipedia.org/wiki/Special:Search?search=Oceanus%20Procellarum"}
+      ],
+      "show": [{"label": "Volcanic hills inside it: Marius Hills skylight", "feat": "Marius Hills skylight"}]
+    },
+    "Mare Tranquillitatis": {
+      "more": [
+        "On 20 July 1969, Apollo 11's lunar module Eagle set down in the southwest of the Sea of Tranquillity. The rocks Armstrong and Aldrin collected are basalts unusually rich in titanium, between about 3.6 and 3.9 billion years old, and they proved the maria are old volcanic lava flows.",
+        "Before Apollo, Ranger 8 (1965) photographed the area on its way to a planned crash and Surveyor 5 (1967) landed and analysed the soil, helping clear the site for Apollo 11.",
+        "The titanium makes it look faintly blue in enhanced-colour images. Try the Minerals view."
+      ],
+      "links": [{"label": "Mare Tranquillitatis, Wikipedia", "url": "https://en.wikipedia.org/wiki/Special:Search?search=Mare%20Tranquillitatis"}],
+      "show": [{"label": "A pit in its lava: Tranquillitatis pit", "feat": "Tranquillitatis pit"}]
+    },
+    "Mare Crisium": {
+      "more": [
+        "Mare Crisium is a lava-filled impact basin about 550 km across, isolated in the northeast of the near side. Seen from Earth it looks stretched north to south, but that's foreshortening near the edge of the disc: it is actually wider east to west.",
+        "It was one of the first 'mascons' found. In 1968, tracking of the Lunar Orbiter spacecraft showed their orbits dipped over the round maria, because dense lava and uplifted mantle make gravity slightly stronger there. Mascons made low lunar orbits unstable and had to be planned around for Apollo.",
+        "Luna 15 crashed here in July 1969 while Apollo 11 was on the surface, Luna 24 returned a drill core from it in 1976, and Firefly's Blue Ghost landed here in March 2025."
+      ],
+      "links": [{"label": "Mare Crisium, Wikipedia", "url": "https://en.wikipedia.org/wiki/Special:Search?search=Mare%20Crisium"}]
+    },
+    "Mare Serenitatis": {
+      "more": [
+        "Serenitatis is a round basin about 670 km across. Wrinkle ridges snake across its lava, formed as the heavy lava sank and its surface was squeezed. The darker band around its edge is lava richer in titanium, erupted in a different episode from the centre.",
+        "Apollo 17 landed in the Taurus-Littrow valley on its southeastern rim in December 1972, the last crewed landing. Two months later, in January 1973, the Soviet Lunokhod 2 rover landed in Le Monnier, a lava-flooded bay on its eastern edge, and drove about 40 km."
+      ],
+      "links": [{"label": "Mare Serenitatis, Wikipedia", "url": "https://en.wikipedia.org/wiki/Special:Search?search=Mare%20Serenitatis"}]
+    },
+    "Mons Pico": {
+      "more": [
+        "Pico rises about 2.4 km above the flat lava of northern Imbrium, and its long shadow at sunrise makes it a favourite of backyard observers. It is not a volcano: it's the top of a mountain ring that formed inside the Imbrium basin during the impact and was later almost completely buried by lava.",
+        "Use 'Tilt for a side view' on the card to see how lonely it stands."
+      ],
+      "links": [{"label": "Mons Pico, Wikipedia", "url": "https://en.wikipedia.org/wiki/Special:Search?search=Mons%20Pico"}]
+    },
+    "Rima Hadley": {
+      "more": [
+        "Hadley Rille winds about 80 km north along the foot of the Apennine Mountains, typically 180 to 270 m deep and about 1.2 km wide on average, deepening to around 370 m near the Apollo 15 site. It begins at an elongated crater and is thought to be a channel carved by flowing lava or a lava tube whose roof fell in.",
+        "In 1971, Apollo 15's David Scott and James Irwin drove the first lunar rover to its edge and photographed layered lava exposed in its walls, evidence that the mare was built up flow by flow. It is still the only rille humans have visited.",
+        "This area is one of the lab's high-resolution terrain regions: 'Stand here' on the Apollo 15 card shows Hadley Delta and Mons Hadley from the landing site."
+      ],
+      "links": [
+        {"label": "NASA NTRS: Geology of Hadley Rille", "url": "https://ntrs.nasa.gov/citations/19730034875"},
+        {"label": "Rima Hadley, Wikipedia", "url": "https://en.wikipedia.org/wiki/Rima_Hadley"}
+      ]
+    },
+    "Reiner Gamma": {
+      "more": [
+        "Reiner Gamma is a 'lunar swirl': bright, looping streaks painted on dark lava, with no hills or dips beneath them. Swirls always sit on spots of magnetised crust, and the leading explanation is that these mini-magnetospheres deflect the solar wind, so the soil underneath doesn't darken the way exposed soil does.",
+        "Why the crust is magnetised is tied to the Moon's lost magnetic field. Billions of years ago the Moon's core generated a field, and rocks that cooled or were shocked while it existed could lock in a record of it. Another idea is that iron-rich impact debris was magnetised when it struck. Moon 101 has more on the dynamo."
+      ],
+      "links": [{"label": "Reiner Gamma, Wikipedia", "url": "https://en.wikipedia.org/wiki/Special:Search?search=Reiner%20Gamma"}],
+      "show": [{"label": "Moon 101: the lost magnetic field", "topic": "magnetism"}]
+    },
+    "Marius Hills skylight": {
+      "more": [
+        "Japan's Kaguya orbiter spotted the hole in 2009 in the middle of a sinuous rille among the Marius Hills, a field of volcanic domes. Its first measurements suggested about 65 m wide and 80–88 m deep; later LRO images taken with the Sun higher refined it to about 58 by 49 m across and about 40 m deep.",
+        "A pit far deeper for its width than any impact crater points to collapse into an open space below, most likely an intact lava tube. Kaguya's radar later found echoes consistent with a tube extending from it. A tube's roof would shield explorers from radiation, micrometeorites and the Moon's temperature swings of roughly 300 °C between day and night."
+      ],
+      "links": [
+        {"label": "LROC: Marius Hills pit", "url": "https://lroc.im-ldi.com/posts/202"},
+        {"label": "The Planetary Society: cave skylight on the Moon", "url": "https://www.planetary.org/articles/2173"}
+      ]
+    },
+    "Ina": {
+      "more": [
+        "Ina is a small D-shaped depression, about 2 by 3 km, with smooth mounds surrounded by rough, bright terrain that has very few craters on it. In 2014 a study of Ina and some 70 similar 'irregular mare patches' argued from crater counts that they erupted within the last 100 million years.",
+        "Others argue they are billions of years old and only look young: in one model, frothy, gas-rich lava froze into a porous crust that swallows small impacts without leaving normal craters, so counts underestimate the age. The question matters for how long the Moon stayed hot inside.",
+        "In 2024, tiny volcanic glass beads in the Chang'e 5 samples were dated to about 123 million years, so some small-scale eruptions really were that recent, though not necessarily at Ina."
+      ],
+      "links": [{"label": "EurekAlert: volcanism 120 million years ago", "url": "https://www.eurekalert.org/news-releases/1056364"}],
+      "show": [{"label": "Moon 101: when the Moon was volcanic", "topic": "volcanism"}]
+    },
+    "Tsiolkovskiy": {
+      "more": [
+        "Tsiolkovskiy is 185 km wide, with a dark lava floor, a bright central peak and terraced walls. On a far side that is almost all bright highland, its dark floor stands out immediately, which is why it was one of the first far-side features recognised in Luna 3's 1959 photos.",
+        "It is named after Konstantin Tsiolkovsky, the Russian schoolteacher who worked out the rocket equation in 1903. Lava reached its floor because the impact dug deep into the thick far-side crust."
+      ],
+      "links": [{"label": "Tsiolkovskiy, Wikipedia", "url": "https://en.wikipedia.org/wiki/Special:Search?search=Tsiolkovskiy%20crater"}],
+      "show": [{"label": "Moon 101: why the two sides differ", "topic": "sides"}]
+    },
+    "Mare Moscoviense": {
+      "more": [
+        "The 'Sea of Moscow' is one of only a few maria on the far side, which has very little lava overall. The crust here is among the thinnest on the far side, so magma could break through, while most of the far side has crust tens of kilometres thicker than the near side.",
+        "Luna 3 photographed it in October 1959 in the first-ever images of the far side, which is why it carries a Russian name."
+      ],
+      "links": [{"label": "Mare Moscoviense, Wikipedia", "url": "https://en.wikipedia.org/wiki/Special:Search?search=Mare%20Moscoviense"}],
+      "show": [{"label": "Moon 101: why the two sides differ", "topic": "sides"}]
+    },
+    "Von Kármán": {
+      "more": [
+        "On 3 January 2019, China's Chang'e 4 landed on the lava-filled floor of Von Kármán, the first spacecraft to land on the far side. Because the far side never faces Earth, it talks home through Queqiao, a relay satellite orbiting beyond the Moon.",
+        "Its rover Yutu-2 had driven more than a kilometre and a half by 2024, and it has worked far longer than any earlier lunar rover. Its spectrometer found minerals that may have come from the mantle, dug up by the South Pole–Aitken impact, though whether they really are mantle rock is still debated."
+      ],
+      "links": [{"label": "Chang'e 4, Wikipedia", "url": "https://en.wikipedia.org/wiki/Special:Search?search=Chang%27e%204"}]
+    },
+    "Daedalus": {
+      "more": [
+        "Daedalus, 94 km across, sits almost exactly at the centre of the far side. The whole Moon stands between it and Earth's radio noise from TV, radar and phones, making it one of the quietest radio places in the inner solar system.",
+        "Astronomers have proposed putting a radio telescope here to hear the very faint, low-frequency signals from the universe's 'dark ages', before the first stars, which Earth's ionosphere blocks."
+      ],
+      "links": [{"label": "Daedalus, Wikipedia", "url": "https://en.wikipedia.org/wiki/Special:Search?search=Daedalus%20crater%20Moon"}]
+    },
+    "Schrödinger": {
+      "more": [
+        "Schrödinger is a 316 km 'peak-ring' basin near the south pole: an inner ring of mountains instead of a single central peak, the form lunar craters take at a few hundred kilometres across, between central-peak craters and multi-ring basins. At about 3.8 billion years old it's one of the youngest basins, so its rings, fractures and volcanic deposits are well preserved.",
+        "A dark-haloed vent on its floor erupted explosively, scattering volcanic ash. That mix of exposed deep crust, impact melt and volcanic rock in one place has made it a favoured candidate for a future landing."
+      ],
+      "links": [{"label": "Schrödinger, Wikipedia", "url": "https://en.wikipedia.org/wiki/Special:Search?search=Schr%C3%B6dinger%20crater"}]
+    },
+    "Plato": {
+      "more": [
+        "Plato is about 100 km across and roughly 3.8 billion years old. Lava welled up through the fractured floor and filled it, leaving one of the darkest, flattest floors on the near side, dotted with a handful of craterlets only 1–2 km wide that are a favourite test of a telescope's sharpness.",
+        "It sits on the northern edge of Mare Imbrium, in the Imbrium basin's mountain rim. Like the basin, it is older than the lava inside it."
+      ],
+      "links": [{"label": "Plato, Wikipedia", "url": "https://en.wikipedia.org/wiki/Special:Search?search=Plato%20crater%20Moon"}]
+    }
+  },
+  "topics": [
+    {
+      "id": "craters",
+      "title": "How craters form, and why they're round",
+      "body": [
+        "Asteroids and comets hit the Moon at around 15–20 km/s. At that speed the impactor carries so much energy that it vaporises and melts on contact, and a shock wave blasts rock outward in every direction. The result behaves like a buried explosion, not a thrown rock, so the crater ends up round.",
+        "Experiments firing small projectiles at lunar-like targets found craters stay round until the impact angle drops below about 15° above the horizon. Most impacts arrive near 45°, so nearly all craters are round. Very shallow hits leave ovals with ejecta in sideways 'butterfly wings', like Messier.",
+        "Size changes the shape. Small craters are simple bowls. Above about 20 km on the Moon, the floor rebounds into a central peak and the walls slump into terraces (Copernicus, Tycho). Bigger still, the peak becomes a ring of mountains (Schrödinger), and the largest impacts leave basins hundreds of kilometres across with several rings (Orientale)."
+      ],
+      "show": [{"label": "A grazing impact: Messier", "feat": "Messier"}, {"label": "Central peak and terraces: Copernicus", "feat": "Copernicus"}, {"label": "Peak ring: Schrödinger", "feat": "Schrödinger"}, {"label": "Multi-ring basin: Orientale", "feat": "Orientale basin"}]
+    },
+    {
+      "id": "aging",
+      "title": "How long craters last, and what wears them down",
+      "body": [
+        "With no air or water, the Moon has no wind, rain or rivers. Craters are worn down by a steady rain of tiny meteorites, by the solar wind, by moonquakes, by temperature swings that crack rock, and most of all by later impacts that pile debris on top of them.",
+        "It is slow. Exposed rock wears away at roughly 0.1 to 1 mm per million years, and a 1 km crater on the maria takes around 3 billion years to lose half its depth. But the top few centimetres of soil are churned much faster: LRO found the Apollo astronauts' footprints will likely be erased in tens of thousands of years, not millions.",
+        "Colour fades faster than shape. Fresh rock is pale; micrometeorites and solar-wind particles create tiny iron particles in the surface that darken it ('space weathering'). Bright rays fade in roughly a billion years, so rays are a quick age guide: Giordano Bruno (a few million years) and Tycho (about 110 million) are bright, Copernicus (about 800 million) is fading, and old craters like Clavius have none. Large craters can survive for 4 billion years."
+      ],
+      "show": [{"label": "Young: Tycho", "feat": "Tycho"}, {"label": "Middle-aged: Copernicus", "feat": "Copernicus"}, {"label": "Ancient: Clavius", "feat": "Clavius"}]
+    },
+    {
+      "id": "sides",
+      "title": "Why the two sides look so different",
+      "body": [
+        "It's a common surprise: the far side actually has more craters on view, not fewer. The near side looks smoother because about a third of it is covered by dark lava plains (the maria), which flooded old basins and buried the craters inside them. Only about 1–2% of the far side has lava.",
+        "The main reason is crust thickness. The far-side crust is tens of kilometres thicker on average, so magma rising from below rarely reached the surface. The near side also has a concentration of heat-producing radioactive elements (KREEP) under Oceanus Procellarum, which kept its interior hotter for longer.",
+        "Why the crust ended up lopsided is still debated. Ideas include the hot young Earth heating the near side as the crust formed, a slow collision with a second small moon, and the South Pole–Aitken impact pushing material to the near side. Chang'e 6's far-side samples are helping test them.",
+        "One misconception worth clearing up: Earth doesn't shield the near side from impacts. Earth is a tiny target in the Moon's sky, and both sides were hit about equally."
+      ],
+      "show": [{"label": "Look at the far side", "go": "far"}, {"label": "Look at the near side", "go": "near"}, {"label": "A rare far-side sea: Mare Moscoviense", "feat": "Mare Moscoviense"}]
+    },
+    {
+      "id": "basins",
+      "title": "Giant basins and the early bombardment",
+      "body": [
+        "The Moon's biggest scars are impact basins, craters over about 300 km across. Dozens are known. The oldest and largest, South Pole–Aitken, is about 4.2–4.3 billion years old; Imbrium and Orientale are among the youngest, at about 3.9 and 3.8 billion years.",
+        "Many Apollo samples of impact melt cluster around 3.9 billion years, which led to the idea of a 'Late Heavy Bombardment', a spike in impacts long after the planets formed. It's now debated: much of that sample record may come from the single Imbrium impact, and the impact rate may instead have declined steadily.",
+        "Many near-side basins are 'mascons': gravity is measurably stronger over them, because dense lava filled them and the mantle rose beneath. They were discovered in 1968 from the way they tugged on orbiting spacecraft."
+      ],
+      "show": [{"label": "The biggest: South Pole–Aitken", "feat": "South Pole–Aitken basin"}, {"label": "Basins in topography", "mode": 2}, {"label": "Best preserved: Orientale", "feat": "Orientale basin"}]
+    },
+    {
+      "id": "volcanism",
+      "title": "When the Moon was volcanic",
+      "body": [
+        "The Moon formed hot, and for its first few hundred million years a global magma ocean slowly froze. Later, heat from radioactive elements melted pockets of the mantle, and that magma rose through cracks under the big basins and flooded them. That's what the dark maria are.",
+        "Most mare lava erupted between about 3.9 and 3.1 billion years ago (Apollo and Luna samples). Chang'e 5 found lava about 2.0 billion years old in Oceanus Procellarum, and Chang'e 6 found far-side lava about 2.8 billion years old.",
+        "There are hints of much later, small eruptions. In 2024, three tiny volcanic glass beads from Chang'e 5 were dated to about 123 million years, and features like Ina may be younger still, though that is debated. Today the Moon has no active volcanoes. The small, cold body lost its heat far faster than Earth."
+      ],
+      "show": [{"label": "The longest-lived lava: Oceanus Procellarum", "feat": "Oceanus Procellarum"}, {"label": "A lava channel: Rima Hadley", "feat": "Rima Hadley"}, {"label": "A lava-tube skylight: Marius Hills", "feat": "Marius Hills skylight"}, {"label": "Maybe very young: Ina", "feat": "Ina"}]
+    },
+    {
+      "id": "magnetism",
+      "title": "The Moon's lost magnetic field",
+      "body": [
+        "Today the Moon has no global magnetic field. But Apollo rocks carry a magnetic memory: like tiny compasses, iron grains in a cooling rock lock in the direction and strength of any field around them. Rocks from about 4.25 to 3.56 billion years ago record fields of roughly 20 to 110 microtesla, comparable to or stronger than Earth's field today (about 50).",
+        "That means the young Moon had a dynamo: churning liquid metal in its core, generating a field the way Earth's core does. After about 3.5 billion years ago the field dropped sharply but lingered weakly, recorded at about 5 microtesla in a rock 1 to 2.5 billion years old. Later work suggests it died out between about 1.5 and 1 billion years ago, possibly kept going near the end by the core slowly freezing.",
+        "The puzzle is the core's size. It's small, only about a fifth of the Moon's radius, and it's hard to explain how it made such a strong early field. Ideas include stirring by the wobbling mantle or by giant impacts.",
+        "This is different from the iron in the Minerals view. That's iron in surface rock (lava is iron-rich, the highlands iron-poor), and it has nothing to do with the core. The field's legacy is still on the surface, though: patches of magnetised crust that make swirls like Reiner Gamma."
+      ],
+      "show": [{"label": "A magnetic swirl: Reiner Gamma", "feat": "Reiner Gamma"}],
+      "links": [{"label": "MIT News: when the lunar dynamo ended", "url": "https://news.mit.edu/2019/when-lunar-dynamo-ended-0101"}, {"label": "Tikoo et al. 2017, Science Advances", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5550224"}]
+    },
+    {
+      "id": "water",
+      "title": "Water and ice",
+      "body": [
+        "Apollo scientists thought the Moon was bone dry. Now we know water is there in small amounts, in several forms.",
+        "Near the poles, craters whose floors never see the Sun stay colder than about −200 °C and can trap ice for billions of years. In 2009 NASA's LCROSS crashed a rocket stage into one of them, Cabeus, and saw water in the plume of debris, about 5% by mass.",
+        "Even sunlit soil holds traces. In 2020 the SOFIA airborne telescope detected water molecules in Clavius at about 100 to 400 parts per million, likely trapped in glass beads or between grains.",
+        "Polar ice could become drinking water, breathable oxygen and rocket fuel, which is why NASA's Artemis and China's Chang'e 7 missions are aiming for the south pole."
+      ],
+      "show": [{"label": "Where LCROSS hit: Cabeus", "feat": "Cabeus"}, {"label": "Permanent shadow: Shackleton", "feat": "Shackleton"}, {"label": "Water in sunlight: Clavius", "feat": "Clavius"}, {"label": "The south pole", "go": "south"}]
+    },
+    {
+      "id": "quakes",
+      "title": "Moonquakes and a shrinking Moon",
+      "body": [
+        "Seismometers left by Apollo astronauts recorded thousands of moonquakes between 1969 and 1977. Most are deep and weak, triggered by Earth's tides. A few dozen shallow ones were stronger, up to about magnitude 5, and because the Moon's rock is dry and stiff, it rang for minutes.",
+        "As the Moon's interior cools it contracts. LRO images show thousands of small, young cliffs called lobate scarps, where the crust has been pushed up and over itself. They suggest the Moon has shrunk by about 50 m in radius over the last several hundred million years, and some shallow quakes line up with them, so the Moon may still be shrinking slightly today.",
+        "The young scarps are only tens of metres high and too small to see at this map's resolution. Rupes Recta, the Straight Wall, is a much older and bigger fault, about 110 km long, where the crust pulled apart rather than pushing together."
+      ],
+      "show": [{"label": "An old fault: Rupes Recta", "feat": "Rupes Recta"}]
+    }
+  ]
+}
