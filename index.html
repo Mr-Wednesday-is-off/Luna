@@ -173,7 +173,7 @@ details[open] summary{margin-bottom:6px}
 <canvas id="gl" aria-label="Interactive 3D Moon. Drag to move, pinch or scroll to zoom, tap a feature for details."></canvas>
 <div id="labels"></div>
 <div id="scaleNote"></div>
-<div id="cmpLabels"><div class="lb cmpl" id="cmpMoon"><span>Moon · 3,475 km</span></div><div class="lb cmpl" id="cmpEarth"><span>Earth · 12,742 km</span></div><div class="lb cmpl" id="cmpPhoton" style="display:none"><span></span></div></div>
+<div id="cmpLabels"><div class="lb cmpl" id="cmpMoon"><span>Moon · 3,475 km</span></div><div class="lb cmpl" id="cmpEarth"><span>Earth · 12,742 km</span></div><div class="lb cmpl" id="cmpPhoton" style="display:none;opacity:.75;font-size:12px"><span></span></div></div>
 
 <header id="top">
   <div id="lgroup"><div id="brand" class="glass"><h1>Luna</h1><p>Lunar atlas built from LRO imagery and LOLA laser altimetry</p></div>
@@ -279,7 +279,8 @@ details[open] summary{margin-bottom:6px}
   <div class="pane" id="pCompare">
     <div class="row"><div class="btnrow">
       <button class="btn pri" data-cmp="side">Earth beside the Moon</button><button class="btn" data-cmp="dist">At true distance</button>
-      <button class="btn" data-cmp="off" style="grid-column:1/-1">Back to the Moon</button></div></div>
+      <button class="btn" data-cmp="off" style="grid-column:1/-1">Back to the Moon</button></div>
+      <div class="chips" style="margin-top:8px"><button class="chip" id="photonChip" aria-pressed="true">Light pulse (true-distance view)</button></div></div>
     <div class="row"><div class="lab">Moon size relative to its planet</div><div id="ratios"></div>
       <p class="note">Each planet is drawn the same size so you can compare how big its largest moon is next to it. Among the eight planets, our Moon is by far the largest relative to its host. Pluto's Charon is relatively bigger still, so the "unique in the solar system" claim needs the word <em>planets</em>.</p></div>
   </div>
@@ -683,8 +684,8 @@ const C_KMS=299792.458,PH_A=1,PH_B=EARTH_D-EARTH_R,PH_T=(PH_B-PH_A)*R_KM/C_KMS; 
 const PHOTON=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),gr=g.createRadialGradient(32,32,0,32,32,32);
   gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.16,'rgba(255,244,200,.95)');gr.addColorStop(.42,'rgba(255,205,110,.32)');gr.addColorStop(1,'rgba(255,190,80,0)');g.fillStyle=gr;g.fillRect(0,0,64,64);
   const tex=new THREE.CanvasTexture(c),grp=new THREE.Group(),dots=[];
-  for(let i=0;i<9;i++){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,sizeAttenuation:false,opacity:i?0.55*(1-i/9):1}));
-    const k=i?0.024*(1-i/12):0.04;s.scale.set(k,k,1);grp.add(s);dots.push(s)}
+  for(let i=0;i<9;i++){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,sizeAttenuation:false,opacity:i?0.35*(1-i/9):0.9}));
+    const k=i?0.009*(1-i/12):0.014;s.scale.set(k,k,1);grp.add(s);dots.push(s)}
   grp.visible=false;scene.add(grp);return{grp,dots,t0:0,x:PH_A,leg:0,out:true}})();
 function stepPhoton(now){const P=PHOTON,T2=2*PH_T,tri=s=>{const m=((s%T2)+T2)%T2;return m<PH_T?m/PH_T:2-m/PH_T};
   const s=(now-P.t0)/1000;P.dots.forEach((d,i)=>d.position.set(PH_A+(PH_B-PH_A)*tri(s-i*0.018),0,0));P.x=P.dots[0].position.x;
@@ -1291,24 +1292,28 @@ function updateExposure(snap){
 const RATIOS=[['Earth','Moon',6371,1737.4,true],['Pluto (dwarf)','Charon',1188.3,606],['Neptune','Triton',24622,1353.4],['Saturn','Titan',58232,2574.7],['Jupiter','Ganymede',69911,2634.1],['Uranus','Titania',25362,788.4],['Mars','Phobos',3389.5,11.1]];
 $('#ratios').innerHTML=RATIOS.map(([p,m,rp,rm,me])=>{const k=rm/rp,s=Math.max(60*k,1.2);return`<div class="ratio${me?' me':''}"><div class="nm">${esc(m)}<small>${esc(p)} · ${(k*100).toFixed(k<0.01?2:1)}% of width</small></div><div class="pair"><div class="host"></div><div class="moon" style="width:${s.toFixed(1)}px;height:${s.toFixed(1)}px"></div></div></div>`}).join('');
 function setCompare(m){S.cmp=m;closeInfo();const note=$('#scaleNote');
-  exitTele(false);distLine.visible=m==='dist';PHOTON.grp.visible=m==='dist';PHOTON.t0=performance.now();
+  exitTele(false);distLine.visible=m==='dist';PHOTON.grp.visible=m==='dist'&&S.photon;PHOTON.t0=performance.now();
   if(m==='off'){earthFg.visible=false;earthBg.visible=true;note.classList.remove('show');updateCamera();return}
   earthBg.visible=false;earthFg.visible=true;
   const port=innerWidth<innerHeight;
   if(m==='side'){const g=1+0.9+EARTH_R;if(port){earthFg.position.set(0,g,0);rig.cmp.center.set(0,g/2-0.6,0)}else{earthFg.position.set(g,0,0);rig.cmp.center.set(g/2,0,0)}rig.cmp.dist=port?27:16;rig.cmp.yaw=port?0:0.25;rig.cmp.pitch=port?0:0.12;
     note.innerHTML='';note.classList.remove('show')}
   else{earthFg.position.set(EARTH_D,0,0);const wide=innerWidth>760;rig.cmp.center.set(port?95:wide?EARTH_D*0.2:EARTH_D/2,0,0);rig.cmp.dist=port?440:wide?380:Math.max(330,330*0.62/(innerWidth/innerHeight));rig.cmp.yaw=0;rig.cmp.pitch=port?0:0.12;
-    note.innerHTML=`384,400 km<div>About 30 Earths would fit in the gap. At average distance, all the other planets lined up side by side would just squeeze in too.</div>${innerWidth>=760?'<div>The glowing dot is a pulse of light, moving at its true speed in real time. It takes about 1.25 s to cross from surface to surface, so a radio call to the Moon and its answer can never take less than about 2.5 s. That changes slightly with the distance, from about 1.18 s at the Moon\'s closest to 1.35 s at its farthest.</div>':'<div>The glowing dot is light at its true speed: about 1.25 s each way, so a call and its answer take at least 2.5 s.</div>'}`;note.classList.add('show')}
+    note.innerHTML=`384,400 km<div>About 30 Earths would fit in the gap. At average distance, all the other planets lined up side by side would just squeeze in too.</div>${innerWidth>=760?'<div id="phNote">The small glowing dot is a pulse of light, moving at its true speed in real time. It takes about 1.25 s to cross from surface to surface, so a radio call to the Moon and its answer can never take less than about 2.5 s. That changes slightly with the distance, from about 1.18 s at the Moon\'s closest to 1.35 s at its farthest.</div>':'<div id="phNote">The small glowing dot is light at its true speed: about 1.25 s each way, so a call and its answer take at least 2.5 s.</div>'}`;note.classList.add('show');const pn=$('#phNote');if(pn)pn.style.display=S.photon?'':'none'}
   S.anim=false;setAnimBtn();setSun(-55);updateCamera()}
 $$('[data-cmp]').forEach(b=>b.onclick=()=>setCompare(b.dataset.cmp));
+S.photon=true;try{if(localStorage.getItem('luna-photon')==='0')S.photon=false}catch(e){}
+function setPhoton(on){S.photon=on;$('#photonChip').setAttribute('aria-pressed',on);try{localStorage.setItem('luna-photon',on?'1':'0')}catch(e){}
+  PHOTON.grp.visible=on&&S.cmp==='dist';PHOTON.t0=performance.now();const pn=$('#phNote');if(pn)pn.style.display=on?'':'none';S.dirty=true}
+$('#photonChip').setAttribute('aria-pressed',S.photon);$('#photonChip').onclick=()=>setPhoton(!S.photon);
 
 function updateCmpLabels(){const box=$('#cmpLabels');box.classList.toggle('show',S.cmp!=='off');if(S.cmp==='off')return;
   const down=new THREE.Vector3(0,1,0).applyQuaternion(cam.quaternion).negate();
   const place=(el,pos,r)=>{const top=pos.clone().addScaledVector(down,r*1.12).project(cam);const c=pos.clone().project(cam);
     const x=(c.x+1)/2*innerWidth,y=Math.max((1-top.y)/2*innerHeight,(1-c.y)/2*innerHeight+14);el.style.transform=`translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translateX(-50%)`};
   place($('#cmpMoon'),new THREE.Vector3(0,0,0),1);place($('#cmpEarth'),earthFg.position,EARTH_R);
-  const pl=$('#cmpPhoton');pl.style.display=S.cmp==='dist'?'':'none';
-  if(S.cmp==='dist'){const c=new THREE.Vector3(PHOTON.x,0,0).project(cam);pl.firstChild.textContent=`Light ${PHOTON.out?'→ Earth':'→ Moon'} · ${PHOTON.leg.toFixed(2)} s`;
+  const pl=$('#cmpPhoton');pl.style.display=S.cmp==='dist'&&S.photon?'':'none';
+  if(S.cmp==='dist'&&S.photon){const c=new THREE.Vector3(PHOTON.x,0,0).project(cam);pl.firstChild.textContent=`Light ${PHOTON.out?'→ Earth':'→ Moon'} · ${PHOTON.leg.toFixed(2)} s`;
     pl.style.transform=`translate(${((c.x+1)/2*innerWidth).toFixed(0)}px,${((1-c.y)/2*innerHeight-38).toFixed(0)}px) translateX(-50%)`}}
 /* ---------- search ---------- */
 const sIn=$('#search'),sOut=$('#results');let hits=[],hiIdx=-1;
