@@ -633,7 +633,7 @@ async function start(opt) {
   if (!gl) return;
   opt = opt && opt.ens ? opt : null; const tok = S.startTok = (S.startTok || 0) + 1;
   if (!opt) { S.ens = null; S.ensResult = null; S.runInfo = { preset: S.preset, p: { ...S.p }, N: S.N }; }
-  S.run = 'building'; S.stats = null; S.snaps = []; S.replay = null; S.playReplay = false; S.bodyC = null; S.hours = -1; S.err = null; S.acc = null; S.accStats = null; S.moonState = 'idle'; S.cent = null; S.accHist = [];
+  S.run = 'building'; S.paused = false; S.moonPaused = false; S.stats = null; S.snaps = []; S.replay = null; S.playReplay = false; S.bodyC = null; S.hours = -1; S.err = null; S.acc = null; S.accStats = null; S.moonState = 'idle'; S.cent = null; S.accHist = [];
   updUI(); await nextFrame(); await nextFrame(); if (tok !== S.startTok) return;
   try { sim.build({ ...(opt ? S.ens.p : S.p), N: S.N, seed: opt ? opt.seed : 7 }); makeAux(); } catch (e) { console.error(e); S.err = e.message; S.run = 'error'; updUI(); return; }
   S.run = 'relax'; S.spf = 2; S.frames = 0; S.steps = 0; S.lastSync = performance.now(); S.nextSnap = -1e9;
@@ -1153,7 +1153,7 @@ async function open(tab) {
   if (gl && S.run === 'idle') start();
 }
 function close() {
-  active = false; cancelAnimationFrame(raf); S.paused = S.run === 'run' || S.run === 'relax' ? S.paused : S.paused;
+  active = false; cancelAnimationFrame(raf);
   for (const el of [canvas, c2, $('#ilabels'), $('#idock'), $('#ihud')]) if (el) el.style.display = 'none';
 }
 function about() {

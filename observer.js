@@ -526,11 +526,11 @@ async function nextEclipse() {
 
 /* ---------- open / close ---------- */
 async function enter(bridge, opts) {
-  A = bridge;
+  A = bridge; const tok = ++loadTok;   // leaving, or a newer Stand here, bumps loadTok and cancels this one
   if (!STARS) STARS = await (await fetch('stars.json')).json();
+  if (tok !== loadTok) return;
   if (!built) { build(); buildUI(); }
   O.lat = opts.lat; O.lon = opts.lon; O.name = opts.name || ''; O.ms = opts.ms || Date.now(); O.frame = frameAt(O.lat, O.lon); O.pathAt = -1e15; O.ev = null;
-  const tok = ++loadTok;
   if (!(await loadTerrain(O.lat, O.lon, tok))) return;   // superseded by a later call
   O.hor = computeHorizon(O.lat, O.lon); placeGround();
   const fine = Object.values(TT).some(v => v);
@@ -563,5 +563,8 @@ function about() {
   <li><b>Earth's phases.</b> Earth goes through phases opposite to the Moon's: full Earth at lunar midnight on the near side, when Earth is a lunar new Moon.</li></ul>
   <p class="note">Positions: Meeus-style lunar theory, as in Tonight's Moon. Skyline: ${O.terrainNote || 'LOLA heights'}. Eclipse dates: Astronomy Engine. The ground near you is invented texture.</p>`);
 }
-window.LunaObs = { enter, exit, about, get active() { return active; }, _O: O };
+// rough memory held by surface-view terrain (for the diagnostics overlay)
+function mem() { let tb = 0, tn = 0, rb = 0, rn = 0; for (const k in TT) if (TT[k]) { tb += TT[k].byteLength; tn++; } for (const rg of REGS || []) if (rg.data) { rb += rg.data.byteLength; rn++; }
+  return { tiles: tn, tileBytes: tb, regions: rn, regionBytes: rb, note: O.terrainNote || '', active }; }
+window.LunaObs = { enter, exit, about, mem, get active() { return active; }, _O: O };
 })();

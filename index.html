@@ -113,7 +113,7 @@ details[open] summary{margin-bottom:6px}
 #coords{padding:8px 12px;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums;line-height:1.4;max-width:300px}
 #coords b{color:var(--ink);font-weight:500}
 #navbtns{display:flex;flex-direction:column;gap:6px;padding:6px;align-items:center}
-#navbtns button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font-size:13px}#navbtns #bareBtn svg{display:block;margin:auto}#navbtns #bareBtn[aria-pressed=true]{background:var(--acc);border-color:var(--acc)}body.bare #labels,body.bare #coords{display:none!important}#top:has(#results.show){z-index:7}
+#navbtns button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font-size:13px}#navbtns #bareBtn svg{display:block;margin:auto}#navbtns #bareBtn[aria-pressed=true]{background:var(--acc);border-color:var(--acc)}body.bare #labels,body.bare #coords{display:none!important}#top:has(#results.show){z-index:7}#dbg{position:fixed;left:8px;bottom:8px;z-index:99;background:rgba(5,8,14,.88);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:11px/1.45 ui-monospace,Menlo,Consolas,monospace;color:#cfe3ff;white-space:pre;max-width:94vw;overflow:hidden}#dbg b{color:#fff}#dbg i{font-style:normal;color:#8a96a8}#dbg button{position:absolute;right:6px;top:4px;background:none;border:0;color:#cfe3ff;font-size:14px;cursor:pointer;padding:2px 6px}
 #compass svg{display:block;margin:auto}
 #tiltWrap{display:none;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--mute)}
 #tiltWrap.show{display:flex}
@@ -281,6 +281,10 @@ details[open] summary{margin-bottom:6px}
       <button class="btn pri" data-cmp="side">Earth beside the Moon</button><button class="btn" data-cmp="dist">At true distance</button>
       <button class="btn" data-cmp="off" style="grid-column:1/-1">Back to the Moon</button></div>
       <div class="chips" style="margin-top:8px"><button class="chip" id="photonChip" aria-pressed="true">Light pulse (true-distance view)</button></div></div>
+    <div class="row"><div class="lab">Radio call to the Moon</div>
+      <div class="chips" id="cmpDist"><button class="chip" data-d="384400" aria-pressed="true">Average · 384,400 km</button><button class="chip" data-d="356500" aria-pressed="false">Closest · 356,500 km</button><button class="chip" data-d="406700" aria-pressed="false">Farthest · 406,700 km</button></div>
+      <div class="btnrow" style="margin-top:8px"><button class="btn" id="radioBtn" style="grid-column:1/-1">Send a radio call from Earth</button></div>
+      <p class="note" id="radioStatus">Sends one signal from Earth's surface to the Moon's and back, at the speed of light, with the Earth–Moon distance chosen above. It assumes an instant automatic reply, like a spacecraft's transponder; a person answering would add their own reaction time.</p></div>
     <div class="row"><div class="lab">Moon size relative to its planet</div><div id="ratios"></div>
       <p class="note">Each planet is drawn the same size so you can compare how big its largest moon is next to it. Among the eight planets, our Moon is by far the largest relative to its host. Pluto's Charon is relatively bigger still, so the "unique in the solar system" claim needs the word <em>planets</em>.</p></div>
   </div>
@@ -651,21 +655,33 @@ function showDetail(d){
   if(PATCH.det&&PATCH.det!==d)scene.remove(PATCH.det.mesh);PATCH.det=d;
   if(d){if(d.exag!==S.exag)placePatch(d);scene.add(d.mesh);tell(d.rg)}refreshHoles()}
 const inBox=(rg,m)=>rig.lat>rg.lat[0]-m&&rig.lat<rg.lat[1]+m&&wrapLon(rig.lon-rg.lon[0])>-m&&wrapLon(rig.lon-rg.lon[1])<m;
+// What the view wants right now: the region (and close-up inside it) around the camera, or null.
+function wantedPatches(){
+  const alt=cam.position.length()-1;if(!PATCH.regions||S.cmp!=='off'||S.tele||alt>=0.4)return {best:null,kid:null,alt};
+  let best=null,kid=null;for(const rg of PATCH.regions)if(!rg.parent&&inBox(rg,1)){best=rg;break}
+  if(best&&alt<0.05)for(const rg of PATCH.regions)if(rg.parent===best.id&&inBox(rg,0.3)){kid=rg;break}
+  return {best,kid,alt}}
+// Loads finish asynchronously. If the view has moved on by the time one finishes, its result is not shown (the
+// download itself isn't aborted; patchData keeps it cached, so coming back is instant).
 function patchCheck(){
   const alt=cam.position.length()-1,want=S.cmp==='off'&&!S.tele&&alt<0.4;
   if(!PATCH.regions){if(want)patchRegions().then(()=>patchCheck());return}
-  let best=null;if(want)for(const rg of PATCH.regions)if(!rg.parent&&inBox(rg,1)){best=rg;break}
+  let best=want?wantedPatches().best:null;
   if(!best){if(PATCH.cur)showPatch(null);return}
   if(!(PATCH.cur&&PATCH.cur.rg===best)){if(PATCH.pending===best.id)return;PATCH.pending=best.id;
-    patchData(best).then(d=>{PATCH.pending=null;showPatch(d);patchCheck()}).catch(()=>{PATCH.pending=null});return}
+    patchData(best).then(d=>{if(PATCH.pending===best.id)PATCH.pending=null;if(wantedPatches().best===best)showPatch(d);else PATCH.stale=(PATCH.stale||0)+1;patchCheck()})
+      .catch(()=>{if(PATCH.pending===best.id)PATCH.pending=null});return}
   // close-ups inside the current region, below about 90 km
   let kid=null;if(alt<0.05)for(const rg of PATCH.regions)if(rg.parent===best.id&&inBox(rg,0.3)){kid=rg;break}
   if(!kid){if(PATCH.det)showDetail(null);return}
   if(PATCH.det&&PATCH.det.rg===kid)return;if(PATCH.pending===kid.id)return;PATCH.pending=kid.id;
-  patchData(kid,PATCH.cur).then(d=>{PATCH.pending=null;if(PATCH.cur&&PATCH.cur.rg.id===kid.parent){showDetail(d);patchCheck()}}).catch(()=>{PATCH.pending=null})}
+  patchData(kid,PATCH.cur).then(d=>{if(PATCH.pending===kid.id)PATCH.pending=null;
+    if(PATCH.cur&&PATCH.cur.rg.id===kid.parent&&wantedPatches().kid===kid)showDetail(d);else PATCH.stale=(PATCH.stale||0)+1;patchCheck()}).catch(()=>{if(PATCH.pending===kid.id)PATCH.pending=null})}
 // heights at full available resolution: the close-up, then the region, otherwise the global grid
-function hFine(lat,lon){for(const d of [PATCH.det,PATCH.cur])if(d){const v=sampleRegion(d,lat,lon);if(Number.isFinite(v))return v}
-  return heightAtLL(lat,lon)}
+function fineSource(lat,lon){for(const d of [PATCH.det,PATCH.cur])if(d&&Number.isFinite(sampleRegion(d,lat,lon)))return d;return null}
+function hFine(lat,lon){const d=fineSource(lat,lon);return d?sampleRegion(d,lat,lon):heightAtLL(lat,lon)}
+// the spacing of the height data actually used at this point (same choice as hFine), as text, or '' on the global grid
+function fineRes(lat,lon){const d=fineSource(lat,lon);if(!d)return '';const m=d.rg.m_per_px||R_KM*1000*Math.PI/180/ppdOf(d.rg)[0];return m<1000?`${Math.round(m)} m`:`${(m/1000).toFixed(2)} km`}
 
 const EARTH_FS=`precision highp float;uniform sampler2D map;uniform vec3 sunDir;uniform vec3 camPos;varying vec2 vUv;varying vec3 vN;varying vec3 vW;
 void main(){vec3 n=normalize(vN);vec3 L=normalize(sunDir);vec3 V=normalize(camPos-vW);float d=dot(n,L);
@@ -680,16 +696,34 @@ const earthFg=new THREE.Mesh(new THREE.SphereGeometry(EARTH_R,128,64),earthMat);
 const distLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(1.6,0,0),new THREE.Vector3(EARTH_D-EARTH_R*1.6,0,0)]),new THREE.LineDashedMaterial({color:0x5aa9e6,dashSize:3,gapSize:3,transparent:true,opacity:.6}));
 distLine.computeLineDistances();distLine.visible=false;scene.add(distLine);
 // A pulse of light crossing between the Moon's and Earth's surfaces at the true speed of light, in real time.
-const C_KMS=299792.458,PH_A=1,PH_B=EARTH_D-EARTH_R,PH_T=(PH_B-PH_A)*R_KM/C_KMS;   // one way, surface to surface: about 1.25 s
+const C_KMS=299792.458,PH_A=1;let PH_B=EARTH_D-EARTH_R,PH_T=(PH_B-PH_A)*R_KM/C_KMS;   // one way, surface to surface: 1.25 s at average distance
 const PHOTON=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),gr=g.createRadialGradient(32,32,0,32,32,32);
   gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.16,'rgba(255,244,200,.95)');gr.addColorStop(.42,'rgba(255,205,110,.32)');gr.addColorStop(1,'rgba(255,190,80,0)');g.fillStyle=gr;g.fillRect(0,0,64,64);
   const tex=new THREE.CanvasTexture(c),grp=new THREE.Group(),dots=[];
   for(let i=0;i<9;i++){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,sizeAttenuation:false,opacity:i?0.35*(1-i/9):0.9}));
     const k=i?0.009*(1-i/12):0.014;s.scale.set(k,k,1);grp.add(s);dots.push(s)}
   grp.visible=false;scene.add(grp);return{grp,dots,t0:0,x:PH_A,leg:0,out:true}})();
-function stepPhoton(now){const P=PHOTON,T2=2*PH_T,tri=s=>{const m=((s%T2)+T2)%T2;return m<PH_T?m/PH_T:2-m/PH_T};
+// a single radio call: Earth's surface to the Moon's (outbound), instant automatic reply, and back (return)
+const callX=s=>s<=0?PH_B:s<PH_T?PH_B-(PH_B-PH_A)*s/PH_T:s<2*PH_T?PH_A+(PH_B-PH_A)*(s-PH_T)/PH_T:PH_B;
+function stepCall(now){const P=PHOTON,s=(now-S.call.t0)/1000;
+  P.dots.forEach((d,i)=>d.position.set(callX(Math.max(0,s-i*0.018)),0,0));P.x=P.dots[0].position.x;
+  const st=s<PH_T?'out':s<2*PH_T?'back':'done';
+  if(st!==S.call.st){S.call.st=st;const T=PH_T.toFixed(2),R=(2*PH_T).toFixed(2);
+    $('#radioStatus').innerHTML=st==='out'?`<b>Outbound:</b> the call is crossing ${S.cmpD.toLocaleString('en-US')} km at the speed of light…`
+      :st==='back'?`<b>Arrived at the Moon after ${T} s.</b> The automatic reply leaves at once and is on its way back…`
+      :`<b>Reply received on Earth after ${R} s</b> (${T} s each way). That is the shortest possible wait at this distance; a person answering would add their own reaction time.`}
+  P.label=st==='out'?`Call → Moon · ${s.toFixed(2)} s`:st==='back'?`Reply → Earth · ${s.toFixed(2)} s`:`Reply received · ${(2*PH_T).toFixed(2)} s`;
+  if(s>2*PH_T+3){S.call=null;PHOTON.grp.visible=S.photon&&S.cmp==='dist';PHOTON.t0=performance.now()}}
+function setCmpDist(km){S.cmpD=km;PH_B=km/R_KM-EARTH_R;PH_T=(PH_B-PH_A)*R_KM/C_KMS;
+  $$('#cmpDist .chip').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.d===km));
+  const p=distLine.geometry.attributes.position;p.setX(1,km/R_KM-EARTH_R*1.6);p.needsUpdate=true;distLine.computeLineDistances();
+  if(S.cmp==='dist'){earthFg.position.set(km/R_KM,0,0);cmpNote()}PHOTON.t0=performance.now();S.dirty=true}
+S.cmpD=384400;
+function sendCall(){if(S.cmp!=='dist')setCompare('dist');S.call={t0:performance.now(),st:''};PHOTON.grp.visible=true;
+  if(innerWidth<760&&!$('#dock').classList.contains('min'))expandDock(false);S.dirty=true}
+function stepPhoton(now){if(S.call)return stepCall(now);const P=PHOTON,T2=2*PH_T,tri=s=>{const m=((s%T2)+T2)%T2;return m<PH_T?m/PH_T:2-m/PH_T};
   const s=(now-P.t0)/1000;P.dots.forEach((d,i)=>d.position.set(PH_A+(PH_B-PH_A)*tri(s-i*0.018),0,0));P.x=P.dots[0].position.x;
-  const m=((s%T2)+T2)%T2,out=m<PH_T;P.leg=out?m:m-PH_T;P.out=out}
+  const m=((s%T2)+T2)%T2,out=m<PH_T;P.leg=out?m:m-PH_T;P.out=out;P.label=`Light ${out?'→ Earth':'→ Moon'} · ${P.leg.toFixed(2)} s`}
 
 // stars
 const starGeo=new THREE.BufferGeometry();{const n=4000,p=new Float32Array(n*3),m=new Float32Array(n);
@@ -835,6 +869,42 @@ function setBare(on){S.bare=on;document.body.classList.toggle('bare',on);const b
 $('#bareBtn').onclick=()=>{setBare(!S.bare);toast(S.bare?'Labels and markers hidden. Tap the same button to bring them back':'Labels and markers back')};
 $('#bareToggle').onclick=()=>setBare(!S.bare);
 try{if(localStorage.getItem('luna-bare')==='1')setTimeout(()=>setBare(true),0)}catch(e){}
+/* ---------- developer diagnostics: ?debug=1 or Shift+D. Nothing is installed until it is switched on. ---------- */
+const DBG={on:false};
+function dbgOn(){if(DBG.on)return;DBG.on=true;const r=renderer,gl=r.getContext();
+  const el=DBG.el=document.createElement('div');el.id='dbg';el.innerHTML='<button aria-label="Close diagnostics">×</button><div></div>';el.firstChild.onclick=dbgOff;document.body.appendChild(el);
+  Object.assign(DBG,{ft:[],frames:0,renders:0,calls:0,tris:0,last:performance.now(),pending:0,gpu:[],queries:[],qOn:false});
+  // count every real render (all chapters share this renderer) with its draw calls and triangles; time it on the GPU if allowed
+  const tq=DBG.tq=gl.getExtension('EXT_disjoint_timer_query_webgl2'),orig=DBG.orig=r.render;
+  r.render=function(sc,ca){let q=null;if(tq&&!DBG.qOn){q=gl.createQuery();gl.beginQuery(tq.TIME_ELAPSED_EXT,q);DBG.qOn=true}
+    orig.call(r,sc,ca);if(q){gl.endQuery(tq.TIME_ELAPSED_EXT);DBG.qOn=false;DBG.queries.push(q)}
+    DBG.renders++;DBG.calls+=r.info.render.calls;DBG.tris+=r.info.render.triangles};
+  const f0=DBG.f0=window.fetch;window.fetch=function(...a){DBG.pending++;return f0.apply(this,a).finally(()=>DBG.pending--)};DBG.fw=window.fetch;
+  let prev=performance.now();const loop=now=>{if(!DBG.on)return;DBG.ft.push(now-prev);prev=now;if(DBG.ft.length>300)DBG.ft.shift();DBG.frames++;
+    if(tq)DBG.queries=DBG.queries.filter(q=>{if(!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))return true;
+      if(!gl.getParameter(tq.GPU_DISJOINT_EXT)){DBG.gpu.push(gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6);if(DBG.gpu.length>120)DBG.gpu.shift()}gl.deleteQuery(q);return false});
+    if(now-DBG.last>=1000)dbgPaint(now);DBG.raf=requestAnimationFrame(loop)};DBG.raf=requestAnimationFrame(loop)}
+function dbgOff(){if(!DBG.on)return;DBG.on=false;cancelAnimationFrame(DBG.raf);renderer.render=DBG.orig;if(window.fetch===DBG.fw)window.fetch=DBG.f0;
+  const gl=renderer.getContext();DBG.queries.forEach(q=>gl.deleteQuery(q));DBG.el.remove()}
+const pct=(a,p)=>{if(!a.length)return NaN;const s=[...a].sort((x,y)=>x-y);return s[Math.min(s.length-1,Math.floor(p*s.length))]};
+const MB=b=>(b/1048576).toFixed(1)+' MB';
+function dbgPaint(now){const dt=(now-DBG.last)/1000,ft=DBG.ft,avg=ft.reduce((a,b)=>a+b,0)/Math.max(ft.length,1),g=DBG.gpu;
+  let pb=0,pn=0;for(const d of PATCH.cache.values()){pb+=d.h.byteLength+d.W*d.H*4*(1+4/3)+d.mesh.geometry.attributes.position.count*36;pn++}   // heights, texture (CPU copy + GPU with mips), mesh
+  const om=window.LunaObs&&LunaObs.mem?LunaObs.mem():null,heap=performance.memory?performance.memory.usedJSHeapSize:0;
+  const res=S.obs&&om&&om.active?om.note:(fineRes(rig.lat,rig.lon)?'region '+fineRes(rig.lat,rig.lon):`global grid ${(2*Math.PI*R_KM/moonU.texW.value).toFixed(2)} km`);
+  DBG.el.lastChild.innerHTML=[`<b>Luna diagnostics</b>  <i>[m] measured · [est] estimate</i>`,
+    `fps            ${(DBG.frames/dt).toFixed(0).padStart(5)}  [m]`,
+    `frame ms       avg ${avg.toFixed(1)} · p95 ${pct(ft,.95).toFixed(1)} · max ${Math.max(...ft,0).toFixed(1)}  [m]`,
+    `redraws/s      ${(DBG.renders/dt).toFixed(1).padStart(5)}  [m]  (frames actually rendered)`,
+    `draw calls     ${DBG.renders?(DBG.calls/DBG.renders).toFixed(0):'–'} per redraw · triangles ${DBG.renders?Math.round(DBG.tris/DBG.renders).toLocaleString('en-US'):'–'}  [m]`,
+    `GPU time       ${DBG.tq?(g.length?`avg ${(g.reduce((a,b)=>a+b,0)/g.length).toFixed(2)} · p95 ${pct(g,.95).toFixed(2)} ms  [m]`:'waiting for samples'):'not exposed by this browser'}`,
+    `terrain mem    atlas ${MB(pb)} (${pn} patch${pn===1?'':'es'})${om?` · surface ${MB(om.tileBytes+om.regionBytes)} (${om.tiles} tiles, ${om.regions} regions)`:''}  [est]`,
+    `JS heap        ${heap?MB(heap)+'  [m, Chrome]':'not exposed by this browser'}`,
+    `terrain here   ${res}`,
+    `requests       ${DBG.pending} pending  [m]  · stale patch results discarded ${PATCH.stale||0}`].join('\n');
+  DBG.frames=0;DBG.renders=0;DBG.calls=0;DBG.tris=0;DBG.last=now}
+addEventListener('keydown',e=>{if(e.key==='D'&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement||{}).tagName||''))DBG.on?dbgOff():dbgOn()});
+if(/[?&]debug=1\b/.test(location.search))setTimeout(dbgOn,0);
 $('#zin').onclick=()=>zoom(0.6);$('#zout').onclick=()=>zoom(1.6);
 $('#compass').onclick=()=>{northUp();rig.tilt=0;$('#tilt').value=0;updateCamera()};
 $('#tilt').oninput=e=>{rig.tilt=clamp(+e.target.value*DEG,0,maxTilt());updateCamera()};
@@ -1292,16 +1362,20 @@ function updateExposure(snap){
 const RATIOS=[['Earth','Moon',6371,1737.4,true],['Pluto (dwarf)','Charon',1188.3,606],['Neptune','Triton',24622,1353.4],['Saturn','Titan',58232,2574.7],['Jupiter','Ganymede',69911,2634.1],['Uranus','Titania',25362,788.4],['Mars','Phobos',3389.5,11.1]];
 $('#ratios').innerHTML=RATIOS.map(([p,m,rp,rm,me])=>{const k=rm/rp,s=Math.max(60*k,1.2);return`<div class="ratio${me?' me':''}"><div class="nm">${esc(m)}<small>${esc(p)} · ${(k*100).toFixed(k<0.01?2:1)}% of width</small></div><div class="pair"><div class="host"></div><div class="moon" style="width:${s.toFixed(1)}px;height:${s.toFixed(1)}px"></div></div></div>`}).join('');
 function setCompare(m){S.cmp=m;closeInfo();const note=$('#scaleNote');
-  exitTele(false);distLine.visible=m==='dist';PHOTON.grp.visible=m==='dist'&&S.photon;PHOTON.t0=performance.now();
+  exitTele(false);distLine.visible=m==='dist';S.call=null;PHOTON.grp.visible=m==='dist'&&S.photon;PHOTON.t0=performance.now();
   if(m==='off'){earthFg.visible=false;earthBg.visible=true;note.classList.remove('show');updateCamera();return}
   earthBg.visible=false;earthFg.visible=true;
   const port=innerWidth<innerHeight;
   if(m==='side'){const g=1+0.9+EARTH_R;if(port){earthFg.position.set(0,g,0);rig.cmp.center.set(0,g/2-0.6,0)}else{earthFg.position.set(g,0,0);rig.cmp.center.set(g/2,0,0)}rig.cmp.dist=port?27:16;rig.cmp.yaw=port?0:0.25;rig.cmp.pitch=port?0:0.12;
     note.innerHTML='';note.classList.remove('show')}
-  else{earthFg.position.set(EARTH_D,0,0);const wide=innerWidth>760;rig.cmp.center.set(port?95:wide?EARTH_D*0.2:EARTH_D/2,0,0);rig.cmp.dist=port?440:wide?380:Math.max(330,330*0.62/(innerWidth/innerHeight));rig.cmp.yaw=0;rig.cmp.pitch=port?0:0.12;
-    note.innerHTML=`384,400 km<div>About 30 Earths would fit in the gap. At average distance, all the other planets lined up side by side would just squeeze in too.</div>${innerWidth>=760?'<div id="phNote">The small glowing dot is a pulse of light, moving at its true speed in real time. It takes about 1.25 s to cross from surface to surface, so a radio call to the Moon and its answer can never take less than about 2.5 s. That changes slightly with the distance, from about 1.18 s at the Moon\'s closest to 1.35 s at its farthest.</div>':'<div id="phNote">The small glowing dot is light at its true speed: about 1.25 s each way, so a call and its answer take at least 2.5 s.</div>'}`;note.classList.add('show');const pn=$('#phNote');if(pn)pn.style.display=S.photon?'':'none'}
+  else{earthFg.position.set(S.cmpD/R_KM,0,0);const wide=innerWidth>760;rig.cmp.center.set(port?95:wide?EARTH_D*0.2:EARTH_D/2,0,0);rig.cmp.dist=port?440:wide?380:Math.max(330,330*0.62/(innerWidth/innerHeight));rig.cmp.yaw=0;rig.cmp.pitch=port?0:0.12;
+    cmpNote();const pn=$('#phNote');if(pn)pn.style.display=S.photon?'':'none'}
   S.anim=false;setAnimBtn();setSun(-55);updateCamera()}
+function cmpNote(){const km=S.cmpD,T=PH_T.toFixed(2),note=$('#scaleNote');
+  note.innerHTML=`${km.toLocaleString('en-US')} km<div>About ${Math.round(km/12742)} Earths would fit in the gap. At average distance, all the other planets lined up side by side would just squeeze in too.</div>${innerWidth>=760?`<div id="phNote">The small glowing dot is a pulse of light, moving at its true speed in real time. At this distance it takes ${T} s to cross from surface to surface, so a radio call to the Moon and its answer can never take less than ${(2*PH_T).toFixed(2)} s. Try the closest and farthest distances in the Compare tab.</div>`:`<div id="phNote">The small glowing dot is light at its true speed: ${T} s each way, so a call and its answer take at least ${(2*PH_T).toFixed(2)} s.</div>`}`;
+  note.classList.add('show');const pn=$('#phNote');if(pn)pn.style.display=S.photon?'':'none'}
 $$('[data-cmp]').forEach(b=>b.onclick=()=>setCompare(b.dataset.cmp));
+$$('#cmpDist .chip').forEach(b=>b.onclick=()=>setCmpDist(+b.dataset.d));$('#radioBtn').onclick=sendCall;
 S.photon=true;try{if(localStorage.getItem('luna-photon')==='0')S.photon=false}catch(e){}
 function setPhoton(on){S.photon=on;$('#photonChip').setAttribute('aria-pressed',on);try{localStorage.setItem('luna-photon',on?'1':'0')}catch(e){}
   PHOTON.grp.visible=on&&S.cmp==='dist';PHOTON.t0=performance.now();const pn=$('#phNote');if(pn)pn.style.display=on?'':'none';S.dirty=true}
@@ -1312,8 +1386,8 @@ function updateCmpLabels(){const box=$('#cmpLabels');box.classList.toggle('show'
   const place=(el,pos,r)=>{const top=pos.clone().addScaledVector(down,r*1.12).project(cam);const c=pos.clone().project(cam);
     const x=(c.x+1)/2*innerWidth,y=Math.max((1-top.y)/2*innerHeight,(1-c.y)/2*innerHeight+14);el.style.transform=`translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translateX(-50%)`};
   place($('#cmpMoon'),new THREE.Vector3(0,0,0),1);place($('#cmpEarth'),earthFg.position,EARTH_R);
-  const pl=$('#cmpPhoton');pl.style.display=S.cmp==='dist'&&S.photon?'':'none';
-  if(S.cmp==='dist'&&S.photon){const c=new THREE.Vector3(PHOTON.x,0,0).project(cam);pl.firstChild.textContent=`Light ${PHOTON.out?'→ Earth':'→ Moon'} · ${PHOTON.leg.toFixed(2)} s`;
+  const pl=$('#cmpPhoton');pl.style.display=S.cmp==='dist'&&(S.photon||S.call)?'':'none';
+  if(S.cmp==='dist'&&(S.photon||S.call)){const c=new THREE.Vector3(PHOTON.x,0,0).project(cam);pl.firstChild.textContent=PHOTON.label||'';
     pl.style.transform=`translate(${((c.x+1)/2*innerWidth).toFixed(0)}px,${((1-c.y)/2*innerHeight-38).toFixed(0)}px) translateX(-50%)`}}
 /* ---------- search ---------- */
 const sIn=$('#search'),sOut=$('#results');let hits=[],hiIdx=-1;
@@ -1331,7 +1405,7 @@ document.addEventListener('pointerdown',e=>{if(!e.target.closest('#searchWrap'))
 /* ---------- HUD ---------- */
 function showCoords(){if(S.cmp!=='off'){$('#coords').innerHTML='Size comparison: drag to orbit, pinch or scroll to zoom';return}
   const c={lat:rig.lat,lon:rig.lon},alt=(cam.position.length()-1)*R_KM,res=S.quality==='hd'?1.3:2.7;
-  const p=hoverLL||c;$('#coords').innerHTML=`<b>${hoverLL?'Pointer':'Centre'}</b> ${fmtLat(p.lat)} ${fmtLon(p.lon)} · ${elevStr(p.lat,p.lon)}<br>Altitude ${fmtKm(alt)} · imagery ≈ ${res} km/px${PATCH.det?' · terrain 25 m':PATCH.cur?' · terrain 0.47 km':''}${alt<120&&!PATCH.cur?(S.synth?' · finer detail synthetic':' (data limit)'):''}`}
+  const p=hoverLL||c;$('#coords').innerHTML=`<b>${hoverLL?'Pointer':'Centre'}</b> ${fmtLat(p.lat)} ${fmtLon(p.lon)} · ${elevStr(p.lat,p.lon)}<br>Altitude ${fmtKm(alt)} · imagery ≈ ${res} km/px${(r=>r?' · terrain '+r:'')(fineRes(p.lat,p.lon))}${alt<120&&!fineSource(p.lat,p.lon)?(S.synth?' · finer detail synthetic':' (data limit)'):''}`}
 
 /* ---------- quality ---------- */
 let texStd=null,texHD=null,COLOR_BYTES=null;
@@ -1364,7 +1438,7 @@ function frame(now){
   if(spin&&!ptrs.size)stepSpin(dt);
   if(S.anim){S.sun-=dt/1000*6;if(S.sun<-180)S.sun+=360;$('#sun').value=Math.round(S.sun);updateSun()}
   if(S.headlight)updateSun();
-  if(S.cmp==='dist'&&PHOTON.grp.visible){stepPhoton(now);S.dirty=true}
+  if(S.cmp==='dist'&&(PHOTON.grp.visible||S.call)){stepPhoton(now);S.dirty=true}
   if(S.selT){const a=Math.min(1,(now-S.selT)/450);moonU.selA.value=a*a*(3-2*a);S.dirty=true;if(a>=1)S.selT=0}
   if(S.dirty){
     renderer.clear();renderer.render(bg,bgCam);renderer.clearDepth();renderer.render(scene,cam);
