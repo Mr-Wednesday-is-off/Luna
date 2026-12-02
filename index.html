@@ -149,7 +149,7 @@ details[open] summary{margin-bottom:6px}
 .mleg{display:grid;grid-template-columns:1fr 1fr;gap:5px 10px;font-size:12.5px;margin-top:8px;color:var(--ink)}.mleg i,.minread i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-2px;border:1px solid rgba(255,255,255,.25)}
 .minread{display:flex;gap:10px;align-items:flex-start;margin:4px 0 8px}.minread i{flex:none;width:26px;height:26px;border-radius:6px;margin:2px 0 0}
 #obsbar{position:fixed;z-index:5;display:flex;gap:6px;align-items:center;padding:6px;left:calc(50% + 190px);transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom))}#obsbar .btn{min-height:40px;padding:0 12px;white-space:nowrap}#obBarTime{display:flex;flex-direction:column;line-height:1.15;font-size:13px}#obBarTime small{color:var(--mute);font-size:11px}
-#slabels .obc span{font-weight:600;color:#cfd6e0;font-size:13px;margin-left:-5px}#slabels .obarrow{position:absolute;left:0;top:0;transform:translate(-9999px,0);pointer-events:auto;display:flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;background:rgba(10,14,22,.82);border:1px solid rgba(255,255,255,.2);color:#e8edf5;font:500 13px/1 inherit;cursor:pointer;white-space:nowrap}#slabels .obarrow i{font-style:normal;display:inline-block;color:#8fc1ff;transition:none}#slabels .obs span{font-size:11.5px;color:#9aa6b8}#slabels .obs i,#slabels .obc i{display:none}
+#slabels .obc span{font-weight:600;color:#cfd6e0;font-size:13px;margin-left:-5px}#slabels .obarrow{position:absolute;left:0;top:0;transform:translate(-9999px,0);pointer-events:auto;display:flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;background:rgba(10,14,22,.82);border:1px solid rgba(255,255,255,.2);color:#e8edf5;font-family:inherit;font-weight:500;font-size:13px;line-height:1;cursor:pointer;white-space:nowrap}#slabels .obarrow i{font-style:normal;display:inline-block;color:#8fc1ff;transition:none}#slabels .obs span{font-size:11.5px;color:#9aa6b8}#slabels .obs i,#slabels .obc i{display:none}
 @media (max-width:760px){#obsbar{left:50%;bottom:calc(var(--sdockH,48px) + 8px);max-width:calc(100vw - 16px)}#obsbar .btn{padding:0 10px}}
 #segMode button{flex:1 1 auto;font-size:13.5px;padding:0 3px}#minLegend details{margin-top:8px;font-size:13px}#minLegend details p{margin:6px 0}
 .legend+div{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
@@ -967,7 +967,7 @@ async function loadLearn(){
   try{LEARN=await (await fetch('learn.json')).json()}catch(e){LEARN=null}
   renderLearn();
   try{const bm=await createImageBitmap(await (await fetch('outlines.png')).blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
-    const c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(bm,0,0);
+    const c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(bm,0,0);bm.close&&bm.close();
     OUTL.data=g.getImageData(0,0,c.width,c.height).data;OUTL.w=c.width;OUTL.h=c.height}catch(e){OUTL.data=null}
   if(S.sel&&!S.sel.kind&&!S.sel.isSite&&info.classList.contains('show'))select(S.sel,false)}
 function siteHTML(s){
@@ -1236,7 +1236,7 @@ chip('#tEarthshine','earthshine',()=>updateSun());
 chip('#tStars','stars',()=>stars.visible=S.stars);
 S.night=false;chip('#tNight','night',()=>{moonU.nightLight.value=S.night?1:0});
 S.synth=false;chip('#tSynth','synth',()=>{moonU.synthOn.value=S.synth?1:0;showCoords()});
-$$('#layerChips .chip').forEach(b=>b.onclick=()=>{const l=b.dataset.l;if(l==='grid'){S.grid=!S.grid;moonU.gridOn.value=S.grid?1:0;b.setAttribute('aria-pressed',S.grid)}else{S.layers[l]=!S.layers[l];b.setAttribute('aria-pressed',S.layers[l])}S.dirty=true});
+$$('#layerChips .chip').forEach(b=>b.onclick=()=>{const l=b.dataset.l;if(S.bare)setBare(false);if(l==='grid'){S.grid=!S.grid;moonU.gridOn.value=S.grid?1:0;b.setAttribute('aria-pressed',S.grid)}else{S.layers[l]=!S.layers[l];b.setAttribute('aria-pressed',S.layers[l])}S.dirty=true});
 
 function phaseName(a){const x=Math.abs(a);const wx=a>0?'Waxing':'Waning';
   if(x<8)return'Full Moon: the whole near side is lit.';if(x>172)return'New Moon: the far side is in full daylight and the near side is dark.';

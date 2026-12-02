@@ -50,22 +50,27 @@ const NAZ = 720;
 /* Finer terrain, loaded on demand: 30° tiles at 16 px/degree (about 1.9 km) round wherever you stand, and the full
    64 px/degree (about 474 m) inside six hand-picked regions. Without them (offline single file) it falls back to the
    Atlas's 7.6 km grid. */
-const TT = {}; let REGS = null, REG = null, REGL = [];
-async function loadTerrain(lat, lon) {
+const TT = {}; let REGS = null, REG = null, REGL = [], loadTok = 0;
+async function loadTerrain(lat, lon, tok) {
   const keys = new Set(), lat0 = Math.max(-90, lat - 15), lat1 = Math.min(90, lat + 15), span = Math.abs(lat) + 15 > 80 ? 180 : Math.min(180, 15 / Math.cos(lat * DEG));
   for (let la = Math.floor((lat0 + 90) / 30) * 30 - 90; la < lat1; la += 30)
     for (let lo = lon - span; lo < lon + span + 30; lo += 30) keys.add(`${la}_${Math.floor((((lo % 360) + 360) % 360) / 30) * 30 % 360}`);
   const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(url); return A.decodeHeights(await r.arrayBuffer()); };
   await Promise.all([...keys].filter(k => !(k in TT)).map(k => get(`terrain/t16/${k}.png`).then(h => TT[k] = h, () => TT[k] = null)));
-  REG = null; REGL = [];
+  if (tok !== loadTok) return false;   // a newer "Stand here" started while this one was loading
+  // keep memory bounded: drop 1.9 km tiles this spot doesn't need once more than 24 are held (about 11 MB)
+  const held = Object.keys(TT); if (held.length > 24) for (const k of held) if (!keys.has(k)) delete TT[k];
+  for (const rg of REGS || []) if (rg.data && !(lat > rg.lat[0] - 1 && lat < rg.lat[1] + 1 && Math.abs(w180(lon - (rg.lon[0] + rg.lon[1]) / 2)) < Math.abs(w180(rg.lon[1] - rg.lon[0])) / 2 + 1)) rg.data = null;
+  let regl = [];
   try {
     if (!REGS) REGS = (await (await fetch('terrain/regions.json')).json()).regions;
     // every region you're inside, finest first (the 25 m Taurus-Littrow close-up sits inside the 474 m Apollo 17 region)
     const inside = REGS.filter(r => lat > r.lat[0] + 0.05 && lat < r.lat[1] - 0.05 && w180(lon - r.lon[0]) > 0.05 && w180(lon - r.lon[1]) < -0.05)
       .sort((a, b) => (a.lat[1] - a.lat[0]) * (a.lon[1] - a.lon[0]) - (b.lat[1] - b.lat[0]) * (b.lon[1] - b.lon[0]));
-    for (const rg of inside) { if (!rg.data) rg.data = await get('terrain/' + rg.file); REGL.push(rg); }
-    REG = REGL[0] || null;
+    for (const rg of inside) { if (!rg.data) rg.data = await get('terrain/' + rg.file); regl.push(rg); }
   } catch (_) {}
+  if (tok !== loadTok) return false;
+  REGL = regl; REG = regl[0] || null; return true;
 }
 function hT16(lat, lon) {
   const x = (((lon % 360) + 360) % 360) * 16 - 0.5, y = clamp((90 - lat) * 16 - 0.5, 0, 2878.999), X = Math.floor(x), Y = Math.floor(y), fx = x - X, fy = y - Y;
@@ -293,9 +298,13 @@ function frame(now) {
   if (!active) return;
   const dt = Math.min(now - lastT, 100); lastT = now;
   if (O.playing) O.ms += dt / 1000 * O.speed;
-  update(); look();
-  const r = A.renderer; r.setRenderTarget(null); r.clear(); r.render(scene, cam);
-  labels();
+  const key = [O.ms, O.yaw, O.pitch, O.fov, innerWidth, innerHeight, O.showEarthPath, O.showSunPath, O.labels, ($('#sdock') || {}).className, O.redraw].join();
+  if (O.playing || key !== O.lastKey || now - O.lastDraw > 1000) {
+    O.lastKey = key; O.lastDraw = now; O._vr = null;
+    update(); look();
+    const r = A.renderer; r.setRenderTarget(null); r.clear(); r.render(scene, cam);
+    labels();
+  }
   if (now - O.ro > 250) { O.ro = now; readout(); }
   raf = requestAnimationFrame(frame);
 }
@@ -307,10 +316,11 @@ function place(el, v, show) {
 }
 // The part of the screen not covered by controls: the dock on the left (desktop) and the time bar at the bottom.
 function visRect() {
+  if (O._vr) return O._vr;
   const bar = $('#obsbar'), dock = $('#sdock'), wide = innerWidth >= 760;
   const left = wide && dock && !dock.classList.contains('min') ? dock.getBoundingClientRect().right + 12 : 12;
   const bottom = bar && bar.offsetHeight ? bar.getBoundingClientRect().top - 10 : innerHeight - 16;
-  return { left, right: innerWidth - 12, top: 70, bottom: Math.max(bottom, 270) };
+  return (O._vr = { left, right: innerWidth - 12, top: 70, bottom: Math.max(bottom, 270) });
 }
 // Face azimuth az with the skyline about a quarter of the way up from the bottom of the clear area, so you always
 // start with the ground in view and the sky above it.
@@ -335,8 +345,8 @@ function frameStart(az, alt, fov0) {
 const _q = new THREE.Vector3();
 function edgeChip(el, obj, up, avoid) {
   if (!up) { el.style.transform = 'translate(-9999px,0)'; return null; }
-  _p.copy(obj.position).project(cam);
-  if (_p.z < 1 && Math.abs(_p.x) < 0.97 && Math.abs(_p.y) < 0.97) { el.style.transform = 'translate(-9999px,0)'; return null; }
+  _p.copy(obj.position).project(cam); const vr = visRect(), sx = (_p.x + 1) / 2 * innerWidth, sy = (1 - _p.y) / 2 * innerHeight;
+  if (_p.z < 1 && sx > vr.left + 8 && sx < vr.right - 8 && sy > vr.top + 8 && sy < vr.bottom - 8) { el.style.transform = 'translate(-9999px,0)'; return null; }   // in the clear area, not behind a panel
   _q.copy(obj.position).applyMatrix4(cam.matrixWorldInverse); let dx = _q.x, dy = _q.y;
   if (_q.z > 0) { dx = dx < 0 ? -1 : 1; dy = clamp(dy / (Math.abs(_q.x) + Math.abs(dy) + 1e-9), -0.3, 0.3); }   // behind you: point left or right, the way to turn
   if (Math.hypot(dx, dy) < 1e-6) dy = 1;
@@ -347,6 +357,7 @@ function edgeChip(el, obj, up, avoid) {
   if (avoid && x < avoid.x + avoid.w + 6 && avoid.x < x + w + 6 && y < avoid.y + avoid.h + 6 && avoid.y < y + h + 6) {   // don't sit on the other chip
     if (Math.abs(uy * hx) > Math.abs(ux * hy)) x = x + w / 2 < avoid.x + avoid.w / 2 ? avoid.x - w - 8 : avoid.x + avoid.w + 8;
     else y = y + h / 2 < avoid.y + avoid.h / 2 ? avoid.y - h - 8 : avoid.y + avoid.h + 8;
+    x = clamp(x, r.left + 4, r.right - w - 4); y = clamp(y, r.top + 4, r.bottom - h - 4);   // stay inside the clear area
   }
   el.querySelector('i').style.transform = `rotate(${(-ang / DEG).toFixed(0)}deg)`;
   el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
@@ -379,7 +390,7 @@ function nextSunEvent(rise, from = O.ms) { // first time the Sun's centre crosse
 }
 function readout() {
   const n = O.now, g = O.g, when = new Date(O.ms);
-  $('#obTime').textContent = when.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', year: when.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined, hour: 'numeric', minute: '2-digit' });
+  $('#obTime').textContent = when.toLocaleString([], { timeZoneName: 'short', weekday: 'short', month: 'short', day: 'numeric', year: when.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined, hour: 'numeric', minute: '2-digit' });
   const lt = ((12 + w180(O.lon - g.subS.lon) / 15) % 24 + 24) % 24, ltS = `${Math.floor(lt)}:${String(Math.floor(lt % 1 * 60)).padStart(2, '0')}`;
   if (!O.ev || O.ms < O.ev.at || (O.ev.t ? O.ms > O.ev.t : O.ms - O.ev.at > 24 * 36e5)) {
     const up = n.clear > 0.5; const t = nextSunEvent(!up); O.ev = { at: O.ms, up, t };
@@ -519,7 +530,8 @@ async function enter(bridge, opts) {
   if (!STARS) STARS = await (await fetch('stars.json')).json();
   if (!built) { build(); buildUI(); }
   O.lat = opts.lat; O.lon = opts.lon; O.name = opts.name || ''; O.ms = opts.ms || Date.now(); O.frame = frameAt(O.lat, O.lon); O.pathAt = -1e15; O.ev = null;
-  await loadTerrain(O.lat, O.lon);
+  const tok = ++loadTok;
+  if (!(await loadTerrain(O.lat, O.lon, tok))) return;   // superseded by a later call
   O.hor = computeHorizon(O.lat, O.lon); placeGround();
   const fine = Object.values(TT).some(v => v);
   O.terrainNote = REG ? (REG.m_per_px ? `LROC stereo heights at ${REG.m_per_px} m here (${REG.name}), 474 m and 1.9 km farther out` : `LOLA and Kaguya heights at about 474 m here (${REG.name}), and 1.9 km farther out`) : fine ? 'LOLA and Kaguya heights at about 1.9 km' : 'LOLA heights on a grid about 7.6 km apart';
@@ -527,6 +539,7 @@ async function enter(bridge, opts) {
   $('#obWhere').textContent = O.name || 'this spot';
   $('#obCoords').textContent = `${Math.abs(O.lat).toFixed(2)}°${O.lat >= 0 ? 'N' : 'S'}, ${Math.abs(O.lon).toFixed(2)}°${O.lon >= 0 ? 'E' : 'W'} · elevation ${(O.hor.elev / 1000 >= 0 ? '+' : '−') + Math.abs(O.hor.elev / 1000).toFixed(1)} km (LOLA)`;
   for (const el of [$('#slabels'), $('#sdock'), $('#obsbar')]) el.style.display = '';
+  if (!O.redrawHook) { O.redrawHook = true; for (const ev of ['pointerup', 'click', 'input', 'change', 'keydown']) addEventListener(ev, () => { O.redraw = (O.redraw || 0) + 1; }, true); }
   active = true; update();
   // Start with the ground in view, turned toward Earth if it's up (otherwise the Sun, otherwise north). If Earth is
   // too high to fit above the skyline, a chip at the top edge points to it.
@@ -536,6 +549,7 @@ async function enter(bridge, opts) {
   lastT = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
 }
 function exit() {
+  loadTok++;   // a "Stand here" still loading should not open after you've left
   active = false; cancelAnimationFrame(raf); ptrs.clear();
   for (const el of [$('#slabels'), $('#sdock'), $('#obsbar')]) if (el) el.style.display = 'none';
   if (A && A.onExit) A.onExit();
