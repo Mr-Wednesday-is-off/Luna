@@ -721,7 +721,7 @@ const teleFov=()=>Math.max(0.72,2*Math.atan(1.22/((EARTH_D-1)*Math.min(innerWidt
 // globe looks flat, as it does from Earth, instead of bulging like a sphere seen through a wide-angle lens.
 const fovFor=r=>clamp(40-20*(r-1.2)/4.8,20,40);
 const fitR=()=>{const a=innerWidth/innerHeight;let r=6;for(let i=0;i<8;i++){const h=Math.atan(Math.tan(fovFor(r)/2*DEG)*Math.min(a,1));r=Math.max(2.7,1.18/Math.sin(h)-1)}return r};
-function enterTele(v){if(S.cmp!=='off')setCompare('off');fly=null;spin=null;S.tele=true;rig.lat=v?v.lat:0;rig.lon=v?v.lon:0;rig.head=v?v.head:0;rig.r=v?v.r:EARTH_D-1;rig.tilt=0;closeInfo();updateCamera();updateExposure();
+function enterTele(v){if(S.cmp!=='off')setCompare('off');fly=null;spin=null;S.tele=true;rig.lat=v?v.lat:0;rig.lon=v?v.lon:0;rig.head=v?v.head:0;rig.r=v?v.r:EARTH_D-1;rig.tilt=0;closeInfo();updateCamera();updateExposure(true);
   if(!v)toast('Telescope view: the Moon as seen from Earth, 384,400 km away')}
 function exitTele(upd=true){if(!S.tele)return;S.tele=false;rig.r=fitR();if(upd)updateCamera()}
 // screen pixels -> radians of surface at screen centre (exact at the centre of the view, for any zoom)
@@ -1150,7 +1150,7 @@ $$('[data-go]').forEach(b=>b.onclick=()=>{if(S.cmp!=='off')setCompare('off');con
   if(g==='near')flyTo(0,0,fitR());if(g==='far')flyTo(0,180,fitR());if(g==='north')flyTo(90,0,1.9);if(g==='south')flyTo(-90,0,1.9)});
 function chip(id,key,fn){const b=$(id);b.onclick=()=>{S[key]=!S[key];b.setAttribute('aria-pressed',S[key]);fn&&fn();S.dirty=true}}
 chip('#tShadow','shadows',()=>moonU.shadowsOn.value=S.shadows?1:0);
-chip('#tAuto','auto',()=>updateExposure());
+chip('#tAuto','auto',()=>updateExposure(true));
 chip('#tEarthshine','earthshine',()=>updateSun());
 chip('#tStars','stars',()=>stars.visible=S.stars);
 S.night=false;chip('#tNight','night',()=>{moonU.nightLight.value=S.night?1:0});
@@ -1189,15 +1189,23 @@ const FULL_L=discBright(1.5,true),FULL_B=discBright(1.5,false);
 function updateBright(){const g=Math.abs(S.sun);const real=discBright(Math.max(g,1.5),true)/FULL_L*100,matte=discBright(Math.max(g,1.5),false)/FULL_B*100;
   const lit=(1+Math.cos(g*DEG))/2*100;const f=v=>v>=10?v.toFixed(0)+'%':v>=1?v.toFixed(1)+'%':v.toFixed(2)+'%';
   $('#brightRO').innerHTML=`<span>Disc lit, seen from Earth</span><span>${f(lit)}</span><span>Brightness vs full (lunar soil)</span><span>${f(real)}</span><span>…if it were a plain matte ball</span><span>${f(matte)}</span>`}
-function updateExposure(){
+// A fixed, seeded set of sample offsets, so the same view always gets the same exposure. (Drawing fresh random samples
+// every 150 ms made the estimate, and so the Moon's brightness, jitter by a few per cent with nothing moving.)
+const EXS=(()=>{let s=0x2545F491;const r=()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+  const a=[];for(let i=0;i<500;i++){const u=r()*2-1,ph=r()*Math.PI*2,q=Math.sqrt(1-u*u),k=r();a.push(new THREE.Vector3(q*Math.cos(ph)*k,u*k,q*Math.sin(ph)*k))}return a})();
+let exSet=false;
+function updateExposure(snap){
   if(!S.auto){moonU.exposure.value=1.9;S.dirty=true;return}
+  if(!exSet){snap=exSet=true}
   // find the brightest radiance visible from the camera and expose so it lands near the top of the curve
   const C=cam.position.clone(),L=moonU.sunDir.value;let mx=1e-4;
   const T=S.cmp==='off'?rig.T:C.clone().normalize(),spread=Math.min(1.6,Math.sqrt(Math.max(C.lengthSq()-1,1e-6))*1.1);
-  for(let i=0;i<500;i++){const n=new THREE.Vector3().randomDirection().multiplyScalar(spread*Math.random()).add(T).normalize();if(n.dot(C)<=1)continue;const V=C.clone().sub(n).normalize(),mg=n.dot(L);if(mg<=0)continue;const mu0=Math.min(1,Math.sin(Math.asin(mg)+0.42)),mu=Math.max(n.dot(V),0.05);
+  for(let i=0;i<500;i++){const n=EXS[i].clone().multiplyScalar(spread).add(T).normalize();if(n.dot(C)<=1)continue;const V=C.clone().sub(n).normalize(),mg=n.dot(L);if(mg<=0)continue;const mu0=Math.min(1,Math.sin(Math.asin(mg)+0.42)),mu=Math.max(n.dot(V),0.05);
     const g=Math.acos(clamp(L.dot(V),-1,1)),gd=g/DEG,Lg=clamp(1-0.019*gd+2.42e-4*gd*gd-1.46e-6*gd**3,0,1);
     const r=S.shade?mu0*1.8:(Lg*2*mu0/(mu0+mu+1e-4)+(1-Lg)*mu0)*(1+0.8/(1+Math.tan(Math.min(g,3)/2)/0.05))*Math.exp(-0.4*g);if(r>mx)mx=r}
-  const ex=clamp(0.95/(mx*0.42),0.6,14),old=moonU.exposure.value;moonU.exposure.value=ex;if(Math.abs(ex-old)/old>0.02)S.dirty=true}
+  // ease toward the new level (a jump straight to it reads as a flash) and leave it alone once within 1.5%
+  const target=clamp(0.95/(mx*0.42),0.6,14),old=moonU.exposure.value;if(!snap&&Math.abs(target/old-1)<0.015)return;
+  moonU.exposure.value=snap?target:old*Math.pow(target/old,0.4);S.dirty=true}
 
 /* ---------- compare ---------- */
 const RATIOS=[['Earth','Moon',6371,1737.4,true],['Pluto (dwarf)','Charon',1188.3,606],['Neptune','Triton',24622,1353.4],['Saturn','Titan',58232,2574.7],['Jupiter','Ganymede',69911,2634.1],['Uranus','Titania',25362,788.4],['Mars','Phobos',3389.5,11.1]];
