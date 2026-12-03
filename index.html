@@ -886,7 +886,7 @@ function stepDescent(now){const D=DESC;if(D.done)return;const u=clamp((now-D.sta
     if(st===0)cineText(n,D.r0<1.6?'Rising for the view from high orbit. The whole region, in the 2.7 km global imagery.':'Swinging over the site from high orbit. The whole region, in the 2.7 km global imagery.');
     if(st===1)cineText(n,D.reg?'Below 700 km the regional terrain loads: heights every 474 m from LOLA and Kaguya, with 400 m imagery detail from LROC WAC.':'Descending. This site uses the global maps: heights every 1.9 km and 2.7 km imagery.');
     if(st===2)cineText(n,D.kid?'Lower still. Shadows are cast by the real terrain, lit by a low morning Sun.':'Lower still. Shadows are cast by the real terrain, lit by a low morning Sun.');
-    if(st===3)cineText(n,D.kid?'Below 90 km: LROC stereo terrain every 25 m, with 14 m detail from the orthophoto mosaic of the valley.':D.reg?'Close to the limit of the regional data: features smaller than about 500 m blur from here down.':'Close to the limit of the global data: from here, use Stand here to see the skyline.');}
+    if(st===3)cineText(n,D.kid?'Below 90 km: LROC stereo terrain every 25 m, with 14 m detail from the orthophoto mosaic of the valley.':D.reg?'Close to the limit of the regional data: features smaller than about 500 m blur from here down.':'Close to the limit of the global data (heights every 1.9 km). Stand on the surface to see the skyline from here.');}
   updateCamera();
   if(u>=1){D.done=true;$('#cine .b').innerHTML='<button class="btn pri" id="cineLand">Stand on the surface</button><button class="btn" id="cineStay">Stay in orbit</button>';
     $('#cineLand').onclick=()=>{const it=D.it;endDescent(true);enterObserver(it.lat,it.lon,it.name)};$('#cineStay').onclick=()=>endDescent(true)}}
