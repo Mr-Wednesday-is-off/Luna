@@ -113,7 +113,7 @@ details[open] summary{margin-bottom:6px}
 #coords{padding:8px 12px;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums;line-height:1.4;max-width:300px}
 #coords b{color:var(--ink);font-weight:500}
 #navbtns{display:flex;flex-direction:column;gap:6px;padding:6px;align-items:center}
-#navbtns button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font-size:13px}#navbtns #bareBtn svg{display:block;margin:auto}#navbtns #bareBtn[aria-pressed=true]{background:var(--acc);border-color:var(--acc)}body.bare #labels,body.bare #coords{display:none!important}#top:has(#results.show){z-index:7}#dbg{position:fixed;left:8px;bottom:8px;z-index:99;background:rgba(5,8,14,.88);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:11px/1.45 ui-monospace,Menlo,Consolas,monospace;color:#cfe3ff;white-space:pre;max-width:94vw;overflow:hidden}#dbg b{color:#fff}#dbg i{font-style:normal;color:#8a96a8}#dbg button{position:absolute;right:6px;top:4px;background:none;border:0;color:#cfe3ff;font-size:14px;cursor:pointer;padding:2px 6px}
+#navbtns button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font-size:13px}#navbtns #bareBtn svg{display:block;margin:auto}#navbtns #bareBtn[aria-pressed=true]{background:var(--acc);border-color:var(--acc)}body.bare #labels,body.bare #coords{display:none!important}#top:has(#results.show){z-index:7}body.cine #dock,body.cine #top,body.cine #hud,body.cine #info,body.cine #labels,body.cine #searchWrap,body.cine #coords{opacity:0;pointer-events:none!important;transition:opacity .6s}#cine{position:fixed;left:50%;bottom:max(28px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:8;width:min(620px,92vw);text-align:center;display:none;pointer-events:none}body.cine #cine{display:block}#cine .t{font-size:22px;font-weight:600;color:#fff;text-shadow:0 2px 12px #000,0 0 3px #000;transition:opacity .5s}#cine .s{margin-top:6px;font-size:14px;line-height:1.45;color:#dfe6f0;text-shadow:0 1px 8px #000,0 0 2px #000;min-height:2.9em;transition:opacity .5s}#cine .a{margin-top:6px;font:12px ui-monospace,Menlo,monospace;color:#9fb4cc;text-shadow:0 0 4px #000}#cine .b{margin-top:12px;display:flex;gap:8px;justify-content:center;pointer-events:auto}#cine .b:empty{display:none}#cineSkip{position:fixed;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));z-index:8;display:none}body.cine #cineSkip{display:block}#dbg{position:fixed;left:8px;bottom:8px;z-index:99;background:rgba(5,8,14,.88);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:11px/1.45 ui-monospace,Menlo,Consolas,monospace;color:#cfe3ff;white-space:pre;max-width:94vw;overflow:hidden}#dbg b{color:#fff}#dbg i{font-style:normal;color:#8a96a8}#dbg button{position:absolute;right:6px;top:4px;background:none;border:0;color:#cfe3ff;font-size:14px;cursor:pointer;padding:2px 6px}
 #compass svg{display:block;margin:auto}
 #tiltWrap{display:none;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--mute)}
 #tiltWrap.show{display:flex}
@@ -173,6 +173,7 @@ details[open] summary{margin-bottom:6px}
 <canvas id="gl" aria-label="Interactive 3D Moon. Drag to move, pinch or scroll to zoom, tap a feature for details."></canvas>
 <div id="labels"></div>
 <div id="scaleNote"></div>
+<div id="cine" aria-live="polite"><div class="t"></div><div class="s"></div><div class="a"></div><div class="b"></div></div><button class="btn" id="cineSkip">Skip</button>
 <div id="cmpLabels"><div class="lb cmpl" id="cmpMoon"><span>Moon · 3,475 km</span></div><div class="lb cmpl" id="cmpEarth"><span>Earth · 12,742 km</span></div><div class="lb cmpl" id="cmpPhoton" style="display:none;opacity:.75;font-size:12px"><span></span></div></div>
 
 <header id="top">
@@ -379,6 +380,7 @@ uniform vec3 sunDir; uniform vec3 earthDir; uniform vec3 camPos;
 uniform float exposure, exag, viewMode, shadeMode, shadowsOn, earthshine, earthPhase, texW, gridOn, selR, synthOn, nightLight, minK;
 uniform vec3 selC; uniform vec2 colSize; uniform vec2 relSize; uniform sampler2D selMask; uniform float selMaskOn, selDash, selA;
 uniform sampler2D patchRelief; uniform vec4 patchXf; uniform vec4 patchHole; uniform float patchOn, patchLod, patchTex;
+uniform sampler2D patchImg; uniform float patchImgOn;
 varying vec2 vUv; varying vec3 vN; varying vec3 vW;
 #ifdef PATCH
 varying vec2 vPuv;
@@ -484,7 +486,9 @@ void main(){
 #ifdef PATCH
   { // on steep high-resolution slopes the 2.7 km imagery would smear into stripes, so soften it there
     float st=clamp(length(vec2(decS(rl.r),decS(rl.g)))*2.5,0.0,1.0),lc=log2(max(length(fwidth(vUv*colSize)),1e-3));
-    alb=mix(alb,pow(textureLod(colorMap,vUv,max(lc,0.0)+1.5).rgb,vec3(2.2)),st); }
+    alb=mix(alb,pow(textureLod(colorMap,vUv,max(lc,0.0)+1.5).rgb,vec3(2.2)),st);
+    // sharper imagery for this region: a brightness-detail ratio (byte 127.5 = 1) over the colour map, real view only
+    if(patchImgOn>0.5&&viewMode<0.5) alb*=texture2D(patchImg,vPuv).r*2.0; }
 #endif
   if(synthOn>0.5){
     float pxR=length(fwidth(vW)); float dataR=6.2832/relSize.x; float sAlb=0.0; vec3 gsum=vec3(0.0);
@@ -586,27 +590,37 @@ function buildMoon(seg){if(moon){scene.remove(moon);moon.geometry.dispose()}moon
    so lighting, shadows and map modes match; the edge blends into the surface underneath and a skirt hides any seam. */
 const PATCH={regions:null,loading:null,cur:null,det:null,pending:null,cache:new Map(),told:new Set()};
 function patchMaterial(level){ // lighting uniforms are shared with the globe; the patch texture and hole are its own
-  const u=Object.assign({},moonU,{patchRelief:{value:null},patchXf:{value:new THREE.Vector4(0,0,1,1)},patchHole:{value:new THREE.Vector4(0,0,0,0)},patchOn:{value:0},patchLod:{value:2},patchTex:{value:0}});
+  const u=Object.assign({},moonU,{patchRelief:{value:null},patchXf:{value:new THREE.Vector4(0,0,1,1)},patchHole:{value:new THREE.Vector4(0,0,0,0)},patchOn:{value:0},patchLod:{value:2},patchTex:{value:0},patchImg:{value:moonU.selMask.value},patchImgOn:{value:0}});
   const m=new THREE.ShaderMaterial({uniforms:u,vertexShader:MOON_VS,fragmentShader:MOON_FS,defines:{PATCH:''},side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-level,polygonOffsetUnits:-4*level});
   m.extensions={derivatives:true};return m}
 function patchRegions(){if(!PATCH.loading)PATCH.loading=fetch('terrain/regions.json').then(r=>r.json()).then(j=>PATCH.regions=j.regions).catch(()=>PATCH.regions=[]);return PATCH.loading}
 async function patchData(rg,under){if(PATCH.cache.has(rg.id))return PATCH.cache.get(rg.id);
-  const h=await decodeHeights(await fetchBytes('terrain/'+rg.file,()=>{}));const d=buildPatch(rg,h,under);PATCH.cache.set(rg.id,d);return d}
+  const h=await decodeHeights(await fetchBytes('terrain/'+rg.file,()=>{}));const d=buildPatch(rg,h,under);PATCH.cache.set(rg.id,d);patchImage(d);return d}
+// The region's sharper imagery (terrain/img/*.jpg) arrives after its terrain; until then the patch uses the colour map alone.
+async function patchImage(d){const im=d.rg.img;if(!im)return;
+  try{const tx=await texFrom(await fetchBytes('terrain/'+im.file,()=>{}),'image/jpeg');
+    tx.format=THREE.RedFormat;tx.generateMipmaps=true;tx.minFilter=THREE.LinearMipmapLinearFilter;tx.magFilter=THREE.LinearFilter;tx.anisotropy=Math.min(8,maxAniso);tx.needsUpdate=true;
+    d.img=tx;d.mat.uniforms.patchImg.value=tx;d.mat.uniforms.patchImgOn.value=1;S.dirty=true}catch(e){console.warn('region imagery',e)}}
 const ppdOf=rg=>[rg.h/(rg.lat[1]-rg.lat[0]),rg.w/(rg.lon[1]-rg.lon[0])];
 function sampleRegion(d,lat,lon){const rg=d.rg,[pl,po]=ppdOf(rg),x=wrapLon(lon-rg.lon[0])*po-0.5,y=(rg.lat[1]-lat)*pl-0.5;
   if(!(x>=0&&y>=0&&x<d.W-1&&y<d.H-1))return NaN;const i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j,h=d.h,W=d.W;
   return (h[j*W+i]*(1-fx)+h[j*W+i+1]*fx)*(1-fy)+(h[(j+1)*W+i]*(1-fx)+h[(j+1)*W+i+1]*fx)*fy}
 function buildPatch(rg,h0,under){
   const W=rg.w,H=rg.h,[pl,po]=ppdOf(rg),Rm=R_KM*1000,level=under?2:1,M=under?40:24,st=rg.stride||1;
-  const bs=under?((la,lo)=>sampleRegion(under,la,lo)):baseSampler(rg),h=new Float32Array(W*H),tex=new Uint8Array(W*H*4);
+  const bs=under?((la,lo)=>sampleRegion(under,la,lo)):baseSampler(rg),h=new Float32Array(W*H),hb=new Float32Array(W*H),wt=new Float32Array(W*H),tex=new Uint8Array(W*H*4);
   const LAT=j=>rg.lat[1]-(j+0.5)/pl,LON=i=>rg.lon[0]+(i+0.5)/po;
-  for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=j*W+i,s=bs?clamp(Math.min(i,j,W-1-i,H-1-j)/M,0,1):1,w=s*s*(3-2*s);let b;
-    h[k]=w<1&&Number.isFinite(b=bs(LAT(j),LON(i)))?h0[k]*w+b*(1-w):h0[k]}
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=j*W+i,s=bs?clamp(Math.min(i,j,W-1-i,H-1-j)/M,0,1):1,w=s*s*(3-2*s);let b=NaN;
+    if(w<1)b=bs(LAT(j),LON(i));const ok=Number.isFinite(b);hb[k]=ok?b:h0[k];wt[k]=ok?w:1;h[k]=ok?h0[k]*w+b*(1-w):h0[k]}
   const enc=s=>Math.max(0,Math.min(255,Math.round(127.5+127.5*Math.sign(s)*Math.sqrt(Math.min(Math.abs(s),1)))));
   const dy=Rm*DEG/pl;
   for(let j=0;j<H;j++){const dx=Rm*Math.cos(LAT(j)*DEG)*DEG/po;
     for(let i=0;i<W;i++){const k=j*W+i,i0=Math.max(i-1,0),i1=Math.min(i+1,W-1),j0=Math.max(j-1,0),j1=Math.min(j+1,H-1);
-      const sx=(h[j*W+i1]-h[j*W+i0])/((i1-i0)*dx),sy=(h[j0*W+i]-h[j1*W+i])/((j1-j0)*dy),q=Math.round(clamp((h[k]-H_MIN)/H_RANGE,0,1)*65535),o=((H-1-j)*W+i)*4;
+      // shading slopes: exact inside; near the edge, blend the slopes (not just the heights) toward the surface outside,
+      // so the small height offset between the datasets doesn't turn into a tilted, brighter or darker band
+      let sx=(h0[j*W+i1]-h0[j*W+i0])/((i1-i0)*dx),sy=(h0[j0*W+i]-h0[j1*W+i])/((j1-j0)*dy);const w=wt[k];
+      if(w<1){let bx,by;if(!under&&bs.slope){[bx,by]=bs.slope(LAT(j),LON(i))}else{bx=(hb[j*W+i1]-hb[j*W+i0])/((i1-i0)*dx);by=(hb[j0*W+i]-hb[j1*W+i])/((j1-j0)*dy)}
+        sx=sx*w+bx*(1-w);sy=sy*w+by*(1-w)}
+      const q=Math.round(clamp((h[k]-H_MIN)/H_RANGE,0,1)*65535),o=((H-1-j)*W+i)*4;
       tex[o]=enc(sx);tex[o+1]=enc(sy);tex[o+2]=q>>8;tex[o+3]=q&255}}
   const tx=new THREE.DataTexture(tex,W,H,THREE.RGBAFormat,THREE.UnsignedByteType);tx.generateMipmaps=true;tx.minFilter=THREE.LinearMipmapLinearFilter;tx.magFilter=THREE.LinearFilter;tx.needsUpdate=true;
   // mesh: a vertex every `stride` samples (the texture keeps the full detail for shading and shadows)
@@ -621,10 +635,10 @@ function buildPatch(rg,h0,under){
   const mat=patchMaterial(level),u=mat.uniforms,u0=(wrapLon(rg.lon[0])+180)/360,v0=rg.lat[0]/180+0.5;
   u.patchRelief.value=tx;u.patchXf.value.set(u0,v0,(rg.lon[1]-rg.lon[0])/360,(rg.lat[1]-rg.lat[0])/180);u.patchTex.value=DEG/pl;
   const d={rg,h,W,H,tex:tx,mesh:new THREE.Mesh(g,mat),mat,ll,src,nV,exag:null,level};placePatch(d);return d}
-// The globe mesh has a vertex every 0.9375° and takes its heights from the relief map, so near a patch edge the exact
+// The globe mesh has a vertex every 0.9375° (0.5° in HD) and takes its heights from the relief map, so near a patch edge the exact
 // heights are blended into that coarse surface (over about 11 km) and the two meet without a step.
 function baseSampler(rg){
-  const img=moonU.reliefMap.value&&moonU.reliefMap.value.image;if(!img)return null;const TW=img.width,TH=img.height,st=0.9375;
+  const img=moonU.reliefMap.value&&moonU.reliefMap.value.image;if(!img)return null;const TW=img.width,TH=img.height,st=360/((moon&&moon.geometry.parameters.widthSegments)||384);
   const la0=Math.max(-90,Math.floor((rg.lat[0]-2)/st)*st),la1=Math.min(90,Math.ceil((rg.lat[1]+2)/st)*st),lo0=Math.floor((rg.lon[0]+180-2)/st)*st-180,lo1=Math.ceil((rg.lon[1]+180+2)/st)*st-180;
   const x0=Math.max(0,Math.floor((lo0+180)/360*TW)-2),x1=Math.min(TW,Math.ceil((lo1+180)/360*TW)+2),y0=Math.max(0,Math.floor((90-la1)/180*TH)-2),y1=Math.min(TH,Math.ceil((90-la0)/180*TH)+2);
   const cv=document.createElement('canvas');cv.width=x1-x0;cv.height=y1-y0;const cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(img,x0,y0,x1-x0,y1-y0,0,0,x1-x0,y1-y0);
@@ -632,22 +646,35 @@ function baseSampler(rg){
   const texH=(u,v)=>{const x=clamp(u*TW-0.5-x0,0,cw-1.001),y=clamp((1-v)*TH-0.5-y0,0,ch-1.001),i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j,b=(a,c)=>px[(c*cw+a)*4+2];
     return ((b(i,j)*(1-fx)+b(i+1,j)*fx)*(1-fy)+(b(i,j+1)*(1-fx)+b(i+1,j+1)*fx)*fy)/255*H_RANGE+H_MIN};
   const vh=(la,lo)=>texH((lo+180)/360,la/180+0.5);
-  return (lat,lon)=>{const a=Math.floor((lat+90)/st)*st-90,o=Math.floor((lon+180)/st)*st-180,fy=(lat-a)/st,fx=(lon-o)/st;
-    return (vh(a,o)*(1-fx)+vh(a,o+st)*fx)*(1-fy)+(vh(a+st,o)*(1-fx)+vh(a+st,o+st)*fx)*fy}}
+  // the globe's surface between its vertices is two flat triangles per cell, split along the NW-SE diagonal as three.js
+  // builds a sphere; bilinear interpolation would differ by up to a quarter of the cell's twist (hundreds of metres in
+  // rugged terrain), enough to open a sliver where a patch edge meets the globe
+  const f=(lat,lon)=>{const a=Math.floor((lat+90)/st)*st-90,o=Math.floor((lon+180)/st)*st-180,fyN=1-(lat-a)/st,fx=(lon-o)/st;
+    const NW=vh(a+st,o),NE=vh(a+st,o+st),SW=vh(a,o),SE=vh(a,o+st);
+    return fx>fyN?NW+fx*(NE-NW)+fyN*(SE-NE):NW+fyN*(SW-NW)+fx*(SE-SW)};
+  // the globe's own shading slopes (relief map R, G), as the globe shader decodes them
+  const dec=b=>{const v=(b-127.5)/127.5;return Math.sign(v)*v*v};
+  f.slope=(lat,lon)=>{const u=(lon+180)/360,v=lat/180+0.5,x=clamp(u*TW-0.5-x0,0,cw-1.001),y=clamp((1-v)*TH-0.5-y0,0,ch-1.001),i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j;
+    const g=c=>{const b=(a,r)=>px[(r*cw+a)*4+c];return (b(i,j)*(1-fx)+b(i+1,j)*fx)*(1-fy)+(b(i,j+1)*(1-fx)+b(i+1,j+1)*fx)*fy};return [dec(g(0)),dec(g(1))]};
+  return f}
 function placePatch(d){ // exact heights, scaled by the vertical exaggeration; the skirt drops 3 km (300 m for close-ups) below the edge
   const p=d.mesh.geometry.attributes.position,Rm=R_KM*1000,drop=d.level>1?300:3000;
   for(let k=0;k<p.count;k++){const lat=d.ll[k*2],lon=d.ll[k*2+1],hh=d.h[d.src[k]]-(k<d.nV?0:drop);
     const f=lat*DEG,l=lon*DEG,r=1+hh/Rm*S.exag;p.setXYZ(k,r*Math.cos(f)*Math.cos(l),r*Math.sin(f),-r*Math.cos(f)*Math.sin(l))}
   p.needsUpdate=true;d.mesh.geometry.computeBoundingSphere();d.exag=S.exag}
+// The globe's hole sits this many patch texels inside the patch's edge. Where the globe is a little higher than the
+// patch (the datasets differ by up to a few hundred metres), a narrow inset let a hairline of space show through at
+// the patch edge in oblique views; 10 texels of overlap covers it, and the patch is blended to the globe there anyway.
+const HOLE_IN=10;
 function holeFor(rg,inset){const [pl,po]=ppdOf(rg),u0=(wrapLon(rg.lon[0])+180)/360,v0=rg.lat[0]/180+0.5,pu=inset/(po*360),pv=inset/(pl*180);
   return [u0+pu,v0+pv,u0+(rg.lon[1]-rg.lon[0])/360-pu,v0+(rg.lat[1]-rg.lat[0])/180-pv]}
 function refreshHoles(){
   const c=PATCH.cur,dd=PATCH.det;
-  if(c){moonU.patchHole.value.set(...holeFor(c.rg,3));moonU.patchOn.value=1}else moonU.patchOn.value=0;
-  if(c){if(dd){c.mat.uniforms.patchHole.value.set(...holeFor(dd.rg,3));c.mat.uniforms.patchOn.value=1}else c.mat.uniforms.patchOn.value=0}
+  if(c){moonU.patchHole.value.set(...holeFor(c.rg,HOLE_IN));moonU.patchOn.value=1}else moonU.patchOn.value=0;
+  if(c){if(dd){c.mat.uniforms.patchHole.value.set(...holeFor(dd.rg,HOLE_IN));c.mat.uniforms.patchOn.value=1}else c.mat.uniforms.patchOn.value=0}
   for(const d of [c,dd])if(d)d.mat.uniforms.patchLod.value=Math.log2(ppdOf(d.rg)[0]*360/moonU.texW.value);
   S.dirty=true}
-function tell(rg){if(PATCH.told.has(rg.id))return;PATCH.told.add(rg.id);toast(`Sharper terrain: ${rg.name} · ${rg.m_per_px?rg.m_per_px+' m, from LROC stereo images':'474 m'}`)}
+function tell(rg){if(PATCH.told.has(rg.id))return;PATCH.told.add(rg.id);toast(`Sharper terrain: ${rg.name} · ${rg.m_per_px?rg.m_per_px+' m, from LROC stereo images':'474 m'}${rg.img?` · imagery detail ${rg.img.m_per_px} m`:''}`)}
 function showPatch(d){
   if(PATCH.cur&&PATCH.cur!==d){scene.remove(PATCH.cur.mesh);if(PATCH.det){scene.remove(PATCH.det.mesh);PATCH.det=null}}
   PATCH.cur=d;if(d){if(d.exag!==S.exag)placePatch(d);scene.add(d.mesh);tell(d.rg)}refreshHoles()}
@@ -825,12 +852,54 @@ function stepFly(now){if(!fly)return;const u=clamp((now-fly.start)/fly.dur,0,1),
   rig.r=Math.exp(Math.log(fly.r0)*(1-e)+Math.log(fly.r1)*e)+fly.hop*Math.sin(Math.PI*e);rig.tilt=fly.t0+(fly.t1-fly.t0)*e;
   if(u>=1)fly=null;updateCamera()}
 
+/* ---------- Fly down: a cinematic descent from orbit to a site ----------
+   One continuous move: rise or swing to a high view over the site, then sink at a steady rate in log-altitude while
+   tilting toward the horizon, as the regional terrain, close-up and imagery load in. Captions say which data you're
+   looking at. Any drag, scroll or Skip ends it. */
+let DESC=null;
+async function descend(it){
+  if(S.cmp!=='off')setCompare('off');exitTele(false);closeInfo();fly=null;spin=null;
+  try{await patchRegions()}catch(e){}
+  const lat=it.lat,lon=it.lon,name=it.name||'';
+  // which data covers the site: a close-up, a 474 m region, or only the global maps
+  const regs=(PATCH.regions||[]).filter(r=>lat>r.lat[0]&&lat<r.lat[1]&&wrapLon(lon-r.lon[0])>0&&wrapLon(lon-r.lon[1])<0);
+  const reg=regs.find(r=>!r.parent),kid=regs.find(r=>r.parent);
+  if(reg)patchData(reg).then(d=>kid&&patchData(kid,d)).catch(()=>{});   // start loading now so it's ready on arrival
+  const rEnd=kid?0.0125:reg?0.03:0.07;
+  // light the site from a low morning Sun so the relief reads
+  const cl=Math.cos(lat*DEG),E=22*DEG;if(cl>Math.sin(E)){const dl=Math.acos(Math.min(1,Math.sin(E)/cl))/DEG;setSun(((lon+dl+540)%360)-180)}
+  DESC={lat0:rig.lat,lon0:rig.lon,lat,lon,dlon:wrapLon(lon-rig.lon),r0:rig.r,t0:rig.tilt,h0:rig.head,rEnd,reg,kid,name,it,start:performance.now(),dur:24000,stage:-1,done:false};
+  document.body.classList.add('cine');if(innerWidth<760&&!$('#dock').classList.contains('min'))expandDock(false);
+  $('#cine .b').innerHTML='';cineText(name,'');S.dirty=true}
+function cineText(t,s){const c=$('#cine');c.querySelector('.t').textContent=t;c.querySelector('.s').textContent=s}
+// piecewise-linear in eased time; log-altitude keeps the sink rate steady from 2,800 km down to 20 km
+function keyed(k,e){for(let i=1;i<k.length;i++)if(e<=k[i][0]){const a=k[i-1],b=k[i],f=(e-a[0])/(b[0]-a[0]);return a[1]+(b[1]-a[1])*f}return k[k.length-1][1]}
+function stepDescent(now){const D=DESC;if(D.done)return;const u=clamp((now-D.start)/D.dur,0,1),e=0.5-0.5*Math.cos(Math.PI*u);
+  const m=clamp(e/0.2,0,1),mm=m*m*(3-2*m);   // swing over to the site during the first fifth
+  rig.lat=D.lat0+(D.lat-D.lat0)*mm;rig.lon=wrapLon(D.lon0+D.dlon*mm);
+  rig.r=Math.exp(keyed([[0,Math.log(D.r0)],[0.2,Math.log(1.6)],[0.45,Math.log(0.3)],[0.72,Math.log(D.kid?0.05:D.reg?0.08:0.12)],[1,Math.log(D.rEnd)]],e));
+  rig.tilt=keyed([[0,D.t0],[0.2,0],[0.45,12*DEG],[0.72,38*DEG],[1,58*DEG]],e);
+  rig.head=wrapA(D.h0*(1-mm)+mm*keyed([[0,0],[0.2,0],[1,40*DEG]],e));
+  const alt=rig.r*R_KM;$('#cine .a').textContent=`altitude ${alt>=100?Math.round(alt).toLocaleString('en-US'):alt.toFixed(1)} km`;
+  const st=e<0.22?0:e<0.5?1:e<0.78?2:3;
+  if(st!==D.stage){D.stage=st;const n=D.name;
+    if(st===0)cineText(n,D.r0<1.6?'Rising for the view from high orbit. The whole region, in the 2.7 km global imagery.':'Swinging over the site from high orbit. The whole region, in the 2.7 km global imagery.');
+    if(st===1)cineText(n,D.reg?'Below 700 km the regional terrain loads: heights every 474 m from LOLA and Kaguya, with 400 m imagery detail from LROC WAC.':'Descending. This site uses the global maps: heights every 1.9 km and 2.7 km imagery.');
+    if(st===2)cineText(n,D.kid?'Lower still. Shadows are cast by the real terrain, lit by a low morning Sun.':'Lower still. Shadows are cast by the real terrain, lit by a low morning Sun.');
+    if(st===3)cineText(n,D.kid?'Below 90 km: LROC stereo terrain every 25 m, with 14 m detail from the orthophoto mosaic of the valley.':D.reg?'Close to the limit of the regional data: features smaller than about 500 m blur from here down.':'Close to the limit of the global data: from here, use Stand here to see the skyline.');}
+  updateCamera();
+  if(u>=1){D.done=true;$('#cine .b').innerHTML='<button class="btn pri" id="cineLand">Stand on the surface</button><button class="btn" id="cineStay">Stay in orbit</button>';
+    $('#cineLand').onclick=()=>{const it=D.it;endDescent(true);enterObserver(it.lat,it.lon,it.name)};$('#cineStay').onclick=()=>endDescent(true)}}
+function endDescent(){DESC=null;document.body.classList.remove('cine');$('#cine .b').innerHTML='';S.dirty=true}
+$('#cineSkip').onclick=()=>{const D=DESC;if(!D)return;if(!D.done){D.start=performance.now()-D.dur;stepDescent(performance.now())}else endDescent(true)};
+addEventListener('keydown',e=>{if(DESC&&e.key==='Escape')endDescent(false)});
+
 /* ---------- input ----------
    One finger / left mouse: drag the Moon (turntable). Flick for a gentle glide.
    Two fingers: pinch to zoom; push both up or down together to tilt (when close). Right-drag or shift-drag: turn + tilt. */
 const ptrs=new Map();let downAt=null,moved=0,btn=0,g2=null,spin=null,trail=[];
 canvas.addEventListener('pointerdown',e=>{if(e.isPrimary)ptrs.clear();try{canvas.setPointerCapture(e.pointerId)}catch(_){}ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  downAt={x:e.clientX,y:e.clientY,t:performance.now()};moved=0;btn=e.button;fly=null;spin=null;trail=[];g2=null;canvas.classList.add('drag')});
+  downAt={x:e.clientX,y:e.clientY,t:performance.now()};moved=0;btn=e.button;fly=null;spin=null;if(DESC)endDescent(false);trail=[];g2=null;canvas.classList.add('drag')});
 canvas.addEventListener('pointermove',e=>{
   if(!ptrs.has(e.pointerId)){hover(e);return}
   const p=ptrs.get(e.pointerId),dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;moved+=Math.abs(dx)+Math.abs(dy);
@@ -859,7 +928,7 @@ const endPtr=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)g2=null;
     downAt=null;trail=[]}};
 canvas.addEventListener('pointerup',endPtr);canvas.addEventListener('pointercancel',endPtr);canvas.addEventListener('lostpointercapture',e=>{if(ptrs.has(e.pointerId))endPtr(e)});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
-canvas.addEventListener('wheel',e=>{if(S.obs)return;e.preventDefault();fly=null;spin=null;zoom(Math.exp(clamp(e.deltaY,-120,120)*0.0022))},{passive:false});
+canvas.addEventListener('wheel',e=>{if(S.obs)return;e.preventDefault();fly=null;spin=null;if(DESC)endDescent(false);zoom(Math.exp(clamp(e.deltaY,-120,120)*0.0022))},{passive:false});
 function stepSpin(dt){if(!spin)return;pan(spin.vx*dt,spin.vy*dt);const f=Math.exp(-dt/320);spin.vx*=f;spin.vy*=f;if(Math.hypot(spin.vx,spin.vy)<0.02)spin=null}
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||S.obs)return;const k=e.key;
   if(k==='ArrowLeft')pan(40,0);else if(k==='ArrowRight')pan(-40,0);else if(k==='ArrowUp')pan(0,40);else if(k==='ArrowDown')pan(0,-40);
@@ -891,7 +960,7 @@ function dbgOff(){if(!DBG.on)return;DBG.on=false;cancelAnimationFrame(DBG.raf);r
 const pct=(a,p)=>{if(!a.length)return NaN;const s=[...a].sort((x,y)=>x-y);return s[Math.min(s.length-1,Math.floor(p*s.length))]};
 const MB=b=>(b/1048576).toFixed(1)+' MB';
 function dbgPaint(now){const dt=(now-DBG.last)/1000,ft=DBG.ft,avg=ft.reduce((a,b)=>a+b,0)/Math.max(ft.length,1),g=DBG.gpu;
-  let pb=0,pn=0;for(const d of PATCH.cache.values()){pb+=d.h.byteLength+d.W*d.H*4*(1+4/3)+d.mesh.geometry.attributes.position.count*36;pn++}   // heights, texture (CPU copy + GPU with mips), mesh
+  let pb=0,pn=0;for(const d of PATCH.cache.values()){pb+=d.h.byteLength+d.W*d.H*4*(1+4/3)+d.mesh.geometry.attributes.position.count*36+(d.img?d.rg.img.w*d.rg.img.h*4/3:0);pn++}   // heights, texture (CPU copy + GPU with mips), mesh
   const om=window.LunaObs&&LunaObs.mem?LunaObs.mem():null,heap=performance.memory?performance.memory.usedJSHeapSize:0;
   const res=S.obs&&om&&om.active?om.note:(fineRes(rig.lat,rig.lon)?'region '+fineRes(rig.lat,rig.lon):`global grid ${(2*Math.PI*R_KM/moonU.texW.value).toFixed(2)} km`);
   DBG.el.lastChild.innerHTML=[`<b>Luna diagnostics</b>  <i>[m] measured · [est] estimate</i>`,
@@ -906,7 +975,7 @@ function dbgPaint(now){const dt=(now-DBG.last)/1000,ft=DBG.ft,avg=ft.reduce((a,b
     `fetches        ${DBG.pending} pending  [m] (started since overlay opened) · stale patch results discarded ${PATCH.stale||0}`].join('\n');
   DBG.frames=0;DBG.renders=0;DBG.calls=0;DBG.tris=0;DBG.last=now}
 addEventListener('keydown',e=>{if(e.key==='D'&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement||{}).tagName||''))DBG.on?dbgOff():dbgOn()});
-if(/[?&]debug=1\b/.test(location.search))setTimeout(dbgOn,0);
+if(/[?&]debug=1\b/.test(location.search)){setTimeout(dbgOn,0);window.LunaDev={desc:()=>DESC,rig:()=>rig,patch:()=>PATCH,cam:()=>cam,ll2v}}   // test hooks, debug mode only
 $('#zin').onclick=()=>zoom(0.6);$('#zout').onclick=()=>zoom(1.6);
 $('#compass').onclick=()=>{northUp();rig.tilt=0;$('#tilt').value=0;updateCamera()};
 $('#tilt').oninput=e=>{rig.tilt=clamp(+e.target.value*DEG,0,maxTilt());updateCamera()};
@@ -1004,7 +1073,7 @@ function featHTML(f){
   return `<h2>${esc(f.name)}</h2>${f.en?`<p class="en">${esc(f.en)}</p>`:'<p class="en">&nbsp;</p>'}
   <div class="facts"><span>${esc(TYPE_LABEL[f.type]||f.type)}</span>${f.d&&f.d>=1?`<span>${fmtKm(f.d)} across</span>`:''}<span>${fmtLat(f.lat)}, ${fmtLon(f.lon)}</span><span>Centre elevation ${elevStr(f.lat,f.lon)}</span>${f.age?`<span>${esc(f.age)}</span>`:''}</div>
   <p>${esc(f.text)}</p>${learnHTML(f.name)}
-  <div class="actions"><button class="btn pri" data-act="stand">Stand here</button><button class="btn" data-act="rake">Light it from low sun</button><button class="btn" data-act="topo">See its topography</button><button class="btn" data-act="tilt">Tilt for a side view</button></div>
+  <div class="actions"><button class="btn pri" data-act="stand">Stand here</button><button class="btn" data-act="descend">Fly down</button><button class="btn" data-act="rake">Light it from low sun</button><button class="btn" data-act="topo">See its topography</button><button class="btn" data-act="tilt">Tilt for a side view</button></div>
   <p class="note" style="margin-top:12px">Position and size: ${esc(f.src)}. Elevation: LOLA, relative to a 1,737.4 km sphere.${outlineNote(f)}</p>`}
 /* ---------- Learn more, Moon 101 and outlines ---------- */
 let LEARN=null;const OUTL={data:null,w:0,h:0,tex:null,buf:null,cur:-1};
@@ -1050,13 +1119,14 @@ function siteHTML(s){
   ${s.left.length?`<h3>Still on the surface</h3><ul>${s.left.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
   <h3>Photos and records</h3><p class="note" style="margin:0 0 6px">${s.kind==='impact'?'Most crash sites have been found in LRO images as fresh dark or bright scars.':'NASA\'s Lunar Reconnaissance Orbiter has photographed most landing sites from orbit at about 0.5 m per pixel, where hardware, shadows and even footpaths and rover tracks show up.'} These links open outside this page:</p>
   <ul>${s.links.map(l=>`<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a></li>`).join('')}<li><a href="https://www.lroc.asu.edu/" target="_blank" rel="noopener">LROC image archive</a></li></ul>
-  <div class="actions"><button class="btn pri" data-act="stand">Stand here</button><button class="btn" data-act="rake">Light it from low sun</button><button class="btn" data-act="tilt">Tilt for a side view</button></div>
+  <div class="actions"><button class="btn pri" data-act="stand">Stand here</button><button class="btn" data-act="descend">Fly down</button><button class="btn" data-act="rake">Light it from low sun</button><button class="btn" data-act="tilt">Tilt for a side view</button></div>
   <p class="note" style="margin-top:12px">The globe's imagery resolves about 1.3–2.7 km, so the hardware itself is far too small to see here.</p>`}
 function act(a,it){
   if(a==='rake'){setMode(0);const cl=Math.cos(it.lat*DEG),dl=Math.acos(Math.min(1,Math.sin(10*DEG)/Math.max(cl,1e-3)))/DEG;setSun(((it.lon+dl+540)%360)-180);
     toast(cl<Math.sin(10*DEG)?'Sun set as high as it ever gets here: polar sunlight always grazes':'Sun set 10° above the eastern horizon here: morning shadows reveal the relief');}
   if(a==='topo')setMode(2);
   if(a==='stand')enterObserver(it.lat,it.lon,it.name);
+  if(a==='descend')descend(it);
   if(a==='tilt'){const r=it.kind?0.06:Math.max((it.d||20)/R_KM*1.3,0.01);flyTo(it.lat,it.lon,r,{tilt:58*DEG,head:0})}
 }
 function showLocation(lat,lon,inside){
@@ -1406,8 +1476,8 @@ document.addEventListener('pointerdown',e=>{if(!e.target.closest('#searchWrap'))
 
 /* ---------- HUD ---------- */
 function showCoords(){if(S.cmp!=='off'){$('#coords').innerHTML='Size comparison: drag to orbit, pinch or scroll to zoom';return}
-  const c={lat:rig.lat,lon:rig.lon},alt=(cam.position.length()-1)*R_KM,res=S.quality==='hd'?1.3:2.7;
-  const p=hoverLL||c;$('#coords').innerHTML=`<b>${hoverLL?'Pointer':'Centre'}</b> ${fmtLat(p.lat)} ${fmtLon(p.lon)} · ${elevStr(p.lat,p.lon)}<br>Altitude ${fmtKm(alt)} · imagery ≈ ${res} km/px${(r=>r?' · terrain '+r:'')(fineRes(p.lat,p.lon))}${alt<120&&!fineSource(p.lat,p.lon)?(S.synth?' · finer detail synthetic':' (data limit)'):''}`}
+  const c={lat:rig.lat,lon:rig.lon},alt=(cam.position.length()-1)*R_KM;
+  const p=hoverLL||c,fs=fineSource(p.lat,p.lon),res=fs&&fs.img?fs.rg.img.m_per_px>=1000?(fs.rg.img.m_per_px/1000).toFixed(1)+' km':fs.rg.img.m_per_px+' m':(S.quality==='hd'?1.3:2.7)+' km';$('#coords').innerHTML=`<b>${hoverLL?'Pointer':'Centre'}</b> ${fmtLat(p.lat)} ${fmtLon(p.lon)} · ${elevStr(p.lat,p.lon)}<br>Altitude ${fmtKm(alt)} · imagery ≈ ${res}/px${(r=>r?' · terrain '+r:'')(fineRes(p.lat,p.lon))}${alt<120&&!fineSource(p.lat,p.lon)?(S.synth?' · finer detail synthetic':' (data limit)'):''}`}
 
 /* ---------- quality ---------- */
 let texStd=null,texHD=null,COLOR_BYTES=null;
@@ -1437,6 +1507,7 @@ function frame(now){
   const dt=Math.min(now-lastT,100);lastT=now;
   if(S.chapter!=='atlas'||S.obs){requestAnimationFrame(frame);return}
   if(fly)stepFly(now);
+  if(DESC)stepDescent(now);
   if(spin&&!ptrs.size)stepSpin(dt);
   if(S.anim){S.sun-=dt/1000*6;if(S.sun<-180)S.sun+=360;$('#sun').value=Math.round(S.sun);updateSun()}
   if(S.headlight)updateSun();
