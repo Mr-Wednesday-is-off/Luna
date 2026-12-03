@@ -25,7 +25,7 @@ const lowEnd = innerWidth < 760 || (navigator.deviceMemory && navigator.deviceMe
 const qN = +new URLSearchParams(location.search).get('n'), qT = +new URLSearchParams(location.search).get('tend'), qR = +new URLSearchParams(location.search).get('reps'), qP = +new URLSearchParams(location.search).get('pace'); // test hooks: particle count, run length (h), number of error-bar repeats
 
 const S = {
-  tab: 'impact', preset: 'canonical', p: { ...PRESETS.canonical }, N: [4096, 8192, 16384].includes(qN) ? qN : lowEnd ? 4096 : 8192, mode: 'look', cut: false, labels: true, smooth: true,
+  tab: 'impact', preset: 'canonical', p: { ...PRESETS.canonical }, N: [4096, 8192, 16384].includes(qN) ? qN : lowEnd ? 4096 : 8192, mode: 'look', cut: false, labels: true, smooth: true, haze: true,
   run: 'idle', spf: 2, frames: 0, steps: 0, lastSync: 0, hours: -1, tEnd: qT > 0 && qT < 24 ? qT : 24, moonState: 'idle', snaps: [], nextSnap: -1e9, stats: null,
   replay: null, playReplay: false, cam: { yaw: -0.55, pitch: 1.0, dist: 9 }, err: null, built: false, dirty: true
 };
@@ -57,7 +57,7 @@ function buildDOM() {
     <div class="row"><p class="note" id="iStatus" style="margin:0 0 6px"></p><div class="readout" id="iRO"></div><div id="iScore" style="margin-top:8px"></div><div id="iEns" style="margin-top:8px"></div></div>
     <div class="row"><div class="lab">Colour by</div><div class="seg" id="iMode"><button data-v="look" aria-pressed="true">Glow</button><button data-v="origin" aria-pressed="false">Origin</button><button data-v="heat" aria-pressed="false">Heat</button><button data-v="fate" aria-pressed="false">Fate</button></div>
       <div id="iLegend" class="note"></div>
-      <div class="chips" style="margin-top:8px"><button class="chip" id="iSmooth" aria-pressed="true">Smooth surface</button><button class="chip" id="iCut" aria-pressed="false">Cut in half</button><button class="chip" id="iLabels" aria-pressed="true">Labels</button><button class="chip" id="iTop">View from above</button></div></div>
+      <div class="chips" style="margin-top:8px"><button class="chip" id="iSmooth" aria-pressed="true">Smooth surface</button><button class="chip" id="iHaze" aria-pressed="true">Glowing vapour</button><button class="chip" id="iCut" aria-pressed="false">Cut in half</button><button class="chip" id="iLabels" aria-pressed="true">Labels</button><button class="chip" id="iTop">View from above</button></div></div>
     <details id="iAdjust"><summary>Change the collision</summary>
       <div class="row"><div class="lab">Theia's mass <b id="iMiV"></b></div><input type="range" id="iMi" min="0.02" max="0.5" step="0.01" aria-label="Theia mass"></div>
       <div class="row"><div class="lab">Impact angle <b id="iAngV"></b></div><input type="range" id="iAng" min="-40" max="75" step="1" aria-label="Impact angle"></div>
@@ -99,6 +99,7 @@ function buildDOM() {
   $('#iEns').addEventListener('click', ev => { const id = ev.target && ev.target.id; if (id === 'iEnsGo') ensStart(); else if (id === 'iEnsStop') ensFinish(true); else if (id === 'iEnsClear') { S.ensResult = null; updUI(); } });
   $$('#iMode button').forEach(b => b.onclick = () => { S.mode = b.dataset.v; seg('#iMode', S.mode); legend(); S.dirty = true; });
   $('#iCut').onclick = () => { S.cut = !S.cut; $('#iCut').setAttribute('aria-pressed', S.cut); if (S.cut) S.cam.pitch = 1.5; S.dirty = true; };
+  $('#iHaze').onclick = () => { S.haze = !S.haze; $('#iHaze').setAttribute('aria-pressed', S.haze); legend(); S.dirty = true; };
   $('#iSmooth').onclick = () => { if (R && R.fl === false) return; S.smooth = !S.smooth; $('#iSmooth').setAttribute('aria-pressed', S.smooth); legend(); S.dirty = true; };
   $('#iLabels').onclick = () => { S.labels = !S.labels; $('#iLabels').setAttribute('aria-pressed', S.labels); S.dirty = true; };
   $('#iTop').onclick = () => { S.cam.pitch = 1.5; S.cam.yaw = -Math.PI / 2; S.dirty = true; };
@@ -153,7 +154,8 @@ function legend() {
     fate: '<i style="background:#808fa8"></i> falls back or stays in Earth <i style="background:#f2c24f"></i> orbiting disk <i style="background:#e5544b"></i> escapes <i style="background:#fff"></i> biggest clump'
   }[S.mode];
   const sm = S.smooth ? '<br><span style="color:var(--dim)">Smooth surface rebuilds the outer boundary of the particles and lights it with the Sun. Turn it off to see the particles the simulation actually computes.</span>' : '<br><span style="color:var(--dim)">You are seeing the raw simulation particles, each a blob of matter several hundred km across.</span>';
-  $('#iLegend').innerHTML = L.replace(/<i style="background:([^"]+)"><\/i>/g, '<i style="display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 3px 0 8px;background:$1"></i>') + sm;
+  const hz = S.mode === 'look' && S.haze ? '<br><span style="color:var(--dim)">Glowing vapour draws the thin spray and disk as a soft glow, coloured by each particle\'s own temperature from the simulation. It\'s a way of drawing the same particles, not extra physics.</span>' : '';
+  $('#iLegend').innerHTML = L.replace(/<i style="background:([^"]+)"><\/i>/g, '<i style="display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 3px 0 8px;background:$1"></i>') + sm + hz;
 }
 
 /* ---------------- evidence ---------------- */
@@ -193,7 +195,7 @@ in vec2 corner;
 uniform sampler2D uPos, uVel, uAttr, uFate; uniform ivec2 uSize; uniform mat4 uView, uProj;
 uniform float uS0, uSlab, uEU, uRadK, uRadMin, uRadMax, uRadCut; uniform int uCut, uMode, uHide; uniform vec2 uU0, uCv; uniform vec3 uOffT, uOffI;
 out vec2 vC; out vec3 vCol; out vec3 vEm; out vec3 vCen; out float vRad; flat out float vVar;
-vec3 bb(float T){ float t = clamp((T - 800.) / 6000., 0., 1.); return mix(mix(vec3(1., .16, .02), vec3(1., .55, .14), smoothstep(0., .3, t)), vec3(1., .96, .88), smoothstep(.3, 1., t)); }
+vec3 bb(float T){ float t = clamp(log(max(T, 800.) / 800.) / 3.44, 0., 1.); return mix(mix(vec3(1., .16, .02), vec3(1., .55, .14), smoothstep(0., .38, t)), vec3(1., .93, .78), smoothstep(.38, 1., t)); } // log scale: 800 K red, ~3,500 K orange, ~9,000 K yellow, 25,000 K white
 vec3 inferno(float t){ t = clamp(t, 0., 1.);
   vec3 c0 = vec3(.0002189, .0016510, -.0194809), c1 = vec3(.1065134, .5639564, 3.9327123), c2 = vec3(11.6024930, -3.9728531, -15.9423941),
        c3 = vec3(-41.7039961, 17.4363988, 44.3541452), c4 = vec3(77.1629356, -33.4023589, -81.8073092), c5 = vec3(-71.3194282, 32.6260677, 73.2095198), c6 = vec3(25.1311262, -12.2426645, -23.0703250);
@@ -211,7 +213,7 @@ void main(){
   vC = corner; vCen = cv.xyz; vRad = rad; vVar = fract(sin(float(id) * 12.9898 + at.z * .37) * 43758.5453);
   float dT = max(u - (mat == 1 ? uU0.y : uU0.x), 0.) * uEU / (mat == 1 ? uCv.y : uCv.x);
   vEm = vec3(0.);
-  if (uMode == 0) { vCol = mat == 1 ? vec3(.46, .46, .50) : imp ? vec3(.43, .36, .30) : vec3(.36, .35, .37); float g = smoothstep(600., 3500., dT); vEm = bb(dT) * g * 1.15; vCol *= 1. - .75 * g; }
+  if (uMode == 0) { vCol = mat == 1 ? vec3(.46, .46, .50) : imp ? vec3(.43, .36, .30) : vec3(.36, .35, .37); float g = smoothstep(600., 3500., dT); vEm = bb(dT) * g * (.42 + .5 * smoothstep(4000., 16000., dT)); vCol *= 1. - .75 * g; }
   else if (uMode == 1) { vCol = imp ? (mat == 1 ? vec3(.60, .31, .11) : vec3(.91, .57, .23)) : (mat == 1 ? vec3(.16, .29, .55) : vec3(.36, .55, .84)); }
   else if (uMode == 2) { vCol = vec3(.05); vEm = inferno(dT / 8000.) * .95; }
   else { vCol = fate < .5 ? vec3(.50, .56, .66) : fate < 1.5 ? vec3(.95, .76, .31) : fate < 2.5 ? vec3(.90, .33, .29) : vec3(1.); }
@@ -220,11 +222,15 @@ const PFS = `#version 300 es
 precision highp float;
 in vec2 vC; in vec3 vCol; in vec3 vEm; in vec3 vCen; in float vRad; flat in float vVar;
 uniform mat4 uProj; uniform vec3 uLight; out vec4 o;
+vec3 tonemap(vec3 c){ float L = dot(c, vec3(.2126, .7152, .0722)); if (L <= 1e-5) return c;
+  float Lt = L * (1. + L / 9.) / (1. + L); vec3 o = c * (Lt / L);           // Reinhard on luminance: bright stays orange, not white
+  float m = max(o.r, max(o.g, o.b)); if (m > 1.) o = mix(o / m, vec3(1.), clamp((m - 1.) * .35, 0., 1.)); // only truly white-hot goes white
+  return o; }
 void main(){ float r2 = dot(vC, vC); if (r2 > 1.) discard;
   vec3 n = vec3(vC, sqrt(1. - r2)); float d = max(dot(n, uLight), 0.);
   vec3 col = vCol * (.2 + .8 * d) + vEm * (.75 + .25 * n.z);
   vec4 cl = uProj * vec4(vCen + n * vRad, 1.); gl_FragDepth = clamp(cl.z / cl.w * .5 + .5, 0., 1.);
-  o = vec4(col / (1. + .25 * max(col.r - 1., 0.)), 1.); }`;
+  o = vec4(tonemap(col), 1.); }`;
 // Smooth-surface rendering (screen-space surface reconstruction, as used for SPH fluids):
 // 1) particles -> view depth, albedo, glow  2) depth-aware blur that also rounds the outline  3) normals from depth, sunlight, glow + bloom
 const FFS = `#version 300 es
@@ -270,6 +276,10 @@ const COMP = `#version 300 es
 precision highp float; precision highp sampler2D;
 uniform sampler2D uD, uA, uE, uB; uniform vec4 uP; uniform float uP14, uAmb, uSun, uBK; uniform vec3 uL; uniform vec2 uRes; out vec4 o;
 vec2 fres;
+vec3 tonemap(vec3 c){ float L = dot(c, vec3(.2126, .7152, .0722)); if (L <= 1e-5) return c;
+  float Lt = L * (1. + L / 9.) / (1. + L); vec3 o = c * (Lt / L);           // Reinhard on luminance: bright stays orange, not white
+  float m = max(o.r, max(o.g, o.b)); if (m > 1.) o = mix(o / m, vec3(1.), clamp((m - 1.) * .35, 0., 1.)); // only truly white-hot goes white
+  return o; }
 // bilinear depth from the half-resolution buffer, ignoring empty texels
 float depthAt(vec2 frag){ vec2 t = frag / uRes * fres - .5; ivec2 i = ivec2(floor(t)); vec2 f = t - vec2(i); ivec2 m = ivec2(fres) - 1;
   float d00 = texelFetch(uD, clamp(i, ivec2(0), m), 0).x, d10 = texelFetch(uD, clamp(i + ivec2(1, 0), ivec2(0), m), 0).x,
@@ -282,7 +292,7 @@ void main(){ vec2 fc = gl_FragCoord.xy; fres = vec2(textureSize(uD, 0)); vec2 uv
   vec3 bloom = texture(uB, uv).rgb * uBK;
   vec4 A = texture(uA, uv); float d = depthAt(fc);
   float a = smoothstep(.38, .62, A.a);
-  if (a <= 0. || d > 1e3) { gl_FragDepth = 1.; o = vec4(bloom, 0.); return; }
+  if (a <= 0. || d > 1e3) { gl_FragDepth = 1.; o = vec4(tonemap(bloom), 0.); return; }
   vec3 P = at(fc, d); float k = 1.5;
   float dl = depthAt(fc - vec2(k, 0.)), dr = depthAt(fc + vec2(k, 0.)), db = depthAt(fc - vec2(0., k)), dt = depthAt(fc + vec2(0., k));
   vec3 ex = (dr < 1e3 && (abs(dr - d) < abs(d - dl) || dl > 1e3)) ? at(fc + vec2(k, 0.), dr) - P : (dl < 1e3 ? P - at(fc - vec2(k, 0.), dl) : vec3(1., 0., 0.));
@@ -294,45 +304,99 @@ void main(){ vec2 fc = gl_FragCoord.xy; fres = vec2(textureSize(uD, 0)); vec2 uv
   float rim = pow(1. - max(dot(n, V), 0.), 3.) * smoothstep(-.1, .4, dot(n, uL));
   vec3 col = A.rgb * (uAmb + uSun * mix(dif, wrap * wrap, .15)) + E + rim * .16 * vec3(.7, .8, 1.) * uSun
            + pow(max(dot(n, H), 0.), 60.) * .12 * uSun * (.3 + length(E)) + bloom;
-  col = col / (1. + .22 * max(max(col.r, col.g) - 1., 0.));
+  col = tonemap(col);
   float zc = -d; gl_FragDepth = clamp((uP.w * zc + uP14) / (-zc) * .5 + .5, 0., 1.);
-  o = vec4(col * a, a); }`;
+  o = vec4(col * a + tonemap(bloom) * (1. - a), a); }`;   // the edge keeps the bloom behind it, so no dark rim
+// Hot vapour and debris haze: every particle also drawn as a large, faint, soft splat, added up like an optically
+// thin glowing cloud. Weighted toward low-density material (large smoothing length), so the planets stay solid and the
+// spray, plume and disk read as glowing gas and dust; colour is the same blackbody emission as the particles, plus a
+// little sunlit dust. uFade > 0 draws all particles as haze (the debris cloud dissolving as the moonlets form).
+const HVS = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+in vec2 corner;
+uniform sampler2D uPos, uVel, uAttr; uniform ivec2 uSize; uniform mat4 uView, uProj;
+uniform float uS0, uEU, uHK, uFade, uHmax, uPR; uniform vec2 uU0, uCv; uniform vec3 uOffT, uOffI, uPC;
+out vec2 vC; out vec3 vCol;
+vec3 bb(float T){ float t = clamp(log(max(T, 800.) / 800.) / 3.44, 0., 1.); return mix(mix(vec3(1., .16, .02), vec3(1., .55, .14), smoothstep(0., .38, t)), vec3(1., .93, .78), smoothstep(.38, 1., t)); } // log scale: 800 K red, ~3,500 K orange, ~9,000 K yellow, 25,000 K white
+void main(){
+  int id = gl_InstanceID; ivec2 ij = ivec2(id % uSize.x, id / uSize.x);
+  vec4 p = texelFetch(uPos, ij, 0); float u = texelFetch(uVel, ij, 0).w; vec4 at = texelFetch(uAttr, ij, 0);
+  int mat = int(at.x + .5); bool imp = at.y > .5; p.xyz += imp ? uOffI : uOffT;
+  float dT = max(u - (mat == 1 ? uU0.y : uU0.x), 0.) * uEU / (mat == 1 ? uCv.y : uCv.x);
+  float w = max(smoothstep(1.3 * uS0, min(1.9 * uS0, .95 * uHmax), p.w), uFade);   // low density (spray, disk) -> haze; the planets stay solid
+  if (uPR > 0.) w *= smoothstep(1.1 * uPR, 1.7 * uPR, length(p.xyz - uPC));         // not over the new Earth itself, where it would wash it out
+  float g = smoothstep(500., 3000., dT);
+  vCol = (bb(dT) * g * 1.25 + vec3(.55, .53, .5) * .12 * (1. - g)) * w * uHK;
+  if (w < .02) { gl_Position = vec4(2., 2., 2., 1.); return; }
+  float rad = 3.2 * max(p.w, uS0);
+  vec4 cv = uView * vec4(p.xyz, 1.);
+  gl_Position = uProj * vec4(cv.xyz + vec3(corner * rad, 0.), 1.); vC = corner; }`;
+const HFS = `#version 300 es
+precision highp float; in vec2 vC; in vec3 vCol; out vec4 o;
+void main(){ float r2 = dot(vC, vC); if (r2 > 1.) discard; float k = exp(-4.5 * r2) - .011; o = vec4(vCol * max(k, 0.), 0.); }`;
+// a soft limb glow around the young Earth: the hot rock-vapour atmosphere over its magma ocean
+const GVS = `#version 300 es
+in vec2 corner; uniform mat4 uView, uProj; uniform vec3 uCen; uniform float uR; out vec2 vC;
+void main(){ vec4 cv = uView * vec4(uCen, 1.); gl_Position = uProj * vec4(cv.xyz + vec3(corner * uR * 1.6, 0.), 1.); vC = corner * 1.6; }`;
+const GFS = `#version 300 es
+precision highp float; in vec2 vC; uniform vec3 uCol; uniform float uK; out vec4 o;
+void main(){ float r = length(vC); if (r > 1.6) discard;
+  float halo = r < 1. ? .35 * pow(r, 6.) : exp(-pow((r - 1.) / .17, 2.)) + .25 * exp(-(r - 1.) / .3) * (1. - (r - 1.) / .6);
+  o = vec4(uCol * max(halo, 0.) * uK, 0.); }`;
 // stage 2 moonlets: instanced spheres from a small dynamic buffer (x, y, z, radius | Theia fraction, flag)
 const MVS = `#version 300 es
 precision highp float; precision highp int;
 in vec2 corner; in vec4 aB; in vec2 aC;
-uniform mat4 uView, uProj; uniform vec3 uOff; uniform float uPS; uniform int uMode;
+uniform mat4 uView, uProj; uniform vec3 uOff; uniform float uPS, uGrow, uCool; uniform int uMode;
 out vec2 vC; out vec3 vCol; out vec3 vEm; out vec3 vCen; out float vRad; flat out float vFlag;
-void main(){ vec4 cv = uView * vec4(aB.xyz + uOff, 1.); float rad = max(aB.w, 1.6 * -cv.z / uPS); vFlag = aC.y;
+void main(){ vec4 cv = uView * vec4(aB.xyz + uOff, 1.); float rad = max(aB.w, 1.6 * -cv.z / uPS) * (aC.y > 2.5 ? 1. : uGrow); vFlag = aC.y;
   gl_Position = uProj * vec4(cv.xyz + vec3(corner * rad, 0.), 1.); vC = corner; vCen = cv.xyz; vRad = rad;
   vEm = vec3(0.);
   if (uMode == 1) vCol = mix(vec3(.36, .55, .84), vec3(.91, .57, .23), aC.x);
   else if (uMode == 3) vCol = aC.y > 1.5 ? vec3(1.) : aC.y > .5 ? vec3(.95, .76, .31) : vec3(.95, .6, .3);
-  else { vCol = vec3(.52, .5, .47); vEm = vec3(1., .42, .12) * (aC.y > 1.5 ? .10 : .22); }
+  else { vCol = vec3(.52, .5, .47); vEm = vec3(1., .42, .12) * (aC.y > 1.5 ? .10 : .22) * uCool; }
   if (aC.y > 2.5) { vCol = uMode == 1 ? vec3(.36, .55, .84) : uMode == 3 ? vec3(.5, .56, .66) : vec3(.2, .15, .13); vEm = vec3(0.); } }`;
 const MFS = `#version 300 es
 precision highp float; precision highp int;
 in vec2 vC; in vec3 vCol; in vec3 vEm; in vec3 vCen; in float vRad; flat in float vFlag;
-uniform mat4 uProj, uView; uniform vec3 uL; uniform float uAmb, uSun, uHot; uniform int uMode; out vec4 o;
+uniform mat4 uProj, uView; uniform vec3 uL; uniform float uAmb, uSun, uHot, uT; uniform int uMode; out vec4 o;
+float hsh(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+  return mix(mix(mix(hsh(i), hsh(i + vec3(1, 0, 0)), f.x), mix(hsh(i + vec3(0, 1, 0)), hsh(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(hsh(i + vec3(0, 0, 1)), hsh(i + vec3(1, 0, 1)), f.x), mix(hsh(i + vec3(0, 1, 1)), hsh(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+float fbm(vec3 p){ float a = .5, s = 0.; for (int i = 0; i < 5; i++) { s += a * vn(p); p = p * 2.03 + vec3(1.7, 9.2, 3.1); a *= .5; } return s; }
 void main(){ float r2 = dot(vC, vC); if (r2 > 1.) discard; vec3 n = vec3(vC, sqrt(1. - r2));
   vec4 cl = uProj * vec4(vCen + n * vRad, 1.); gl_FragDepth = clamp(cl.z / cl.w * .5 + .5, 0., 1.);
   vec3 em = vEm;
   if (vFlag > 2.5 && uMode != 1 && uMode != 3) { // young Earth after the impact: a magma ocean under a thin, cracking crust
-    vec3 w = transpose(mat3(uView)) * n;
-    float f = sin(5.1 * w.x + 1.3) * sin(6.3 * w.y + .7) * sin(5.7 * w.z + 2.1) + .5 * sin(13.7 * w.x - 9.1 * w.z + 4.) * sin(11.3 * w.y + 2.) + .25 * sin(29. * w.y + 17. * w.x) * sin(23. * w.z);
-    float melt = smoothstep(.05, .45, f) * uHot + .25 * uHot;
-    em = vec3(1., .33, .07) * melt * (.55 + .45 * n.z); }
+    vec3 w = transpose(mat3(uView)) * n, q = w * 3.2 + vec3(0., uT * .015, 0.);
+    float plates = fbm(q), ridge = 1. - abs(2. * vn(q * 2.6 + 4.) - 1.), ridge2 = 1. - abs(2. * vn(q * 6.1 - 2.) - 1.);
+    float cracks = pow(ridge, 10.) + .55 * pow(ridge2, 14.);           // glowing seams between crust plates
+    float pools = smoothstep(.58, .72, plates);                          // open patches of magma
+    float melt = clamp(cracks * 1.25 + pools * .9 + .12, 0., 1.6) * uHot;
+    vec3 hot = mix(vec3(1., .22, .04), vec3(1., .62, .2), clamp(pools + cracks * .5, 0., 1.));
+    em = hot * melt * (.6 + .4 * n.z);
+    o = vec4(vec3(.16, .13, .12) * (1. - .5 * pools) * (uAmb + uSun * max(dot(n, uL), 0.)) + em, 1.); return; }
   o = vec4(vCol * (uAmb + uSun * max(dot(n, uL), 0.)) + em, 1.); }`;
 // inner fluid disk: a flat glowing annulus in the orbital plane
 const DVS = `#version 300 es
 in vec3 p; uniform mat4 uView, uProj; uniform vec3 uOff; uniform float uR0, uR1; out float vR; out vec2 vP;
 void main(){ float r = mix(uR0, uR1, p.z); vR = p.z; vP = p.xy; gl_Position = uProj * uView * vec4(vec3(p.xy * r, 0.) + uOff, 1.); }`;
 const DFS = `#version 300 es
-precision highp float; precision highp int; in float vR; in vec2 vP; uniform float uB, uT, uTh; uniform int uMode; out vec4 o;
-void main(){ float edge = smoothstep(0., .05, vR) * smoothstep(1., .85, vR), vA = atan(vP.y, vP.x);
-  float streak = .93 + .035 * sin(vR * 70. + 2. * sin(vA * 3. - uT * .3)) + .035 * sin(vA * 11. + vR * 13. - uT * .8);
-  vec3 c = uMode == 1 ? mix(vec3(.36, .55, .84), vec3(.91, .57, .23), uTh) * .8 : mix(vec3(1., .8, .5), vec3(.85, .28, .08), vR);
-  o = vec4(c * uB * edge * streak, 0.); }`;
+precision highp float; precision highp int; in float vR; in vec2 vP; uniform float uB, uT, uTh, uR0, uR1; uniform int uMode; out vec4 o;
+float hsh(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+  return mix(mix(mix(hsh(i), hsh(i + vec3(1, 0, 0)), f.x), mix(hsh(i + vec3(0, 1, 0)), hsh(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(hsh(i + vec3(0, 0, 1)), hsh(i + vec3(1, 0, 1)), f.x), mix(hsh(i + vec3(0, 1, 1)), hsh(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+float fbm(vec3 p){ float a = .5, s = 0.; for (int i = 0; i < 5; i++) { s += a * vn(p); p = p * 2.03 + vec3(1.7, 9.2, 3.1); a *= .5; } return s; }
+void main(){ float edge = smoothstep(0., .07, vR) * smoothstep(1., .72, vR), vA = atan(vP.y, vP.x), r = mix(uR0, uR1, vR);
+  // material orbits faster inside, so the pattern winds into trailing spirals; clumps from noise in the disk plane
+  vec2 q = vP * r; float spin = uT * .25 / pow(r, 1.5);
+  float arms = .5 + .5 * sin(2. * vA - 9. * log(r) + spin * 3.);
+  float clump = fbm(vec3(cos(vA + spin) * r * 2.2, sin(vA + spin) * r * 2.2, vR * 3.));
+  float dens = edge * (.35 + .3 * arms + .55 * smoothstep(.35, .8, clump)) * (1.15 - .55 * vR);
+  vec3 c = uMode == 1 ? mix(vec3(.36, .55, .84), vec3(.91, .57, .23), uTh) * .8 : mix(vec3(1., .78, .42), vec3(.8, .22, .06), smoothstep(0., 1., vR));
+  o = vec4(c * uB * dens, 0.); }`;
 const LVS = `#version 300 es
 in vec3 p; uniform mat4 uView, uProj; uniform vec3 uOff; uniform float uScale;
 void main(){ gl_Position = uProj * uView * vec4(p * uScale + uOff, 1.); gl_PointSize = 1.6; }`;
@@ -356,7 +420,7 @@ function initGL() {
   if (!gl) throw new Error('WebGL 2 is not available in this browser.');
   sim = new LI.ImpactSim(gl);
   R = null;
-  R = { pts: prog(PVS, PFS), line: prog(LVS, LFS), star: prog(SVS, SFS), fp: prog(PVS, FFS), blur: prog(QVS, BLUR), bdown: prog(QVS, BDOWN), bblur: prog(QVS, BBLUR), comp: prog(QVS, COMP), moon: prog(MVS, MFS), dk: prog(DVS, DFS) };
+  R = { pts: prog(PVS, PFS), line: prog(LVS, LFS), star: prog(SVS, SFS), fp: prog(PVS, FFS), blur: prog(QVS, BLUR), bdown: prog(QVS, BDOWN), bblur: prog(QVS, BBLUR), comp: prog(QVS, COMP), moon: prog(MVS, MFS), dk: prog(DVS, DFS), haze: prog(HVS, HFS), glow: prog(GVS, GFS) };
   R.tri = gl.createVertexArray(); gl.bindVertexArray(R.tri);
   const tb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, tb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -474,10 +538,42 @@ function render() {
   gl.bindVertexArray(R.quad); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, sim.N);
   for (let i = 0; i < 4; i++) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, null); }
   }
+  if (!moonOn()) drawHaze(0);
+  else { const f = 1 - (performance.now() - (S.accT0 || 0)) / 2600; if (f > 0) drawHaze(f); }
   rings();
   drawMoonlets();
 }
 function moonOn() { return !!S.acc && !S.replay; }
+function bodyOffsets(u) {
+  if (sim.relax && !S.replay) { const g = sim.geom, mu = sim.Mt + sim.Mi; gl.uniform3f(u.uOffT, -sim.Mi / mu * g.s[0], -sim.Mi / mu * g.s[1], -sim.Mi / mu * g.s[2]); gl.uniform3f(u.uOffI, sim.Mt / mu * g.s[0] - 100, sim.Mt / mu * g.s[1], sim.Mt / mu * g.s[2]); }
+  else { gl.uniform3f(u.uOffT, 0, 0, 0); gl.uniform3f(u.uOffI, 0, 0, 0); } }
+// glowing vapour and dust (see HVS); fade > 0 dissolves the whole debris cloud as the moonlets condense
+function drawHaze(fade) {
+  if (S.mode !== 'look' || S.cut || !S.haze || (sim.relax && !S.replay)) return;
+  const P = R.haze, u = P.u; gl.useProgram(P.p);
+  const rp = S.replay ? R.aux.rpos : sim.tPos[sim.cur], rv = S.replay ? R.aux.rvel : sim.tVel[0];
+  [[rp, 'uPos'], [rv, 'uVel'], [sim.tAttr, 'uAttr']].forEach(([tx, n], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tx); gl.uniform1i(u[n], i); });
+  gl.uniform2i(u.uSize, sim.W, sim.H); gl.uniformMatrix4fv(u.uView, false, VIEW); gl.uniformMatrix4fv(u.uProj, false, PROJ);
+  gl.uniform1f(u.uS0, sim.s0); gl.uniform1f(u.uEU, LI.units.EU); gl.uniform1f(u.uHmax, sim.hmax);
+  gl.uniform2f(u.uU0, LI.UINIT[0], LI.UINIT[1]); gl.uniform2f(u.uCv, LI.CV[0], LI.CV[1]); bodyOffsets(u);
+  // splats overlapping along a line of sight scale with N^(1/3), so brightness per splat scales the other way
+  const st = curStats(); if (st && st.centre && st.Rp) { gl.uniform3f(u.uPC, st.centre[0], st.centre[1], st.centre[2]); gl.uniform1f(u.uPR, st.Rp); } else gl.uniform1f(u.uPR, 0);
+  gl.uniform1f(u.uHK, 0.2 * Math.cbrt(4096 / sim.N) * (fade > 0 ? fade * fade : 1)); gl.uniform1f(u.uFade, fade > 0 ? 0.55 : 0);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false);
+  gl.bindVertexArray(R.quad); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, sim.N);
+  for (let i = 0; i < 3; i++) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, null); }
+  gl.depthMask(true); gl.disable(gl.BLEND); gl.bindVertexArray(null);
+}
+// the young Earth's glowing rock-vapour atmosphere, thinning as the month and the centuries pass
+function drawEarthGlow(k) {
+  if (S.mode !== 'look' || !(k > 0)) return;
+  const P = R.glow, u = P.u, c = S.accInfo.centre; gl.useProgram(P.p);
+  gl.uniformMatrix4fv(u.uView, false, VIEW); gl.uniformMatrix4fv(u.uProj, false, PROJ); gl.uniform3f(u.uCen, c[0], c[1], c[2]); gl.uniform1f(u.uR, S.accInfo.Rp);
+  gl.uniform3f(u.uCol, 1, 0.42, 0.13); gl.uniform1f(u.uK, k);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false);
+  gl.bindVertexArray(R.quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  gl.depthMask(true); gl.disable(gl.BLEND); gl.bindVertexArray(null);
+}
 // stage 3 (the first centuries): current history entry, and where each body is drawn
 const CENT_SECS = 50; // playback length
 function centT(u) { const h = S.cent.c.hist, a = Math.max(h[0].t, LI.DAY), b = Math.max(h[h.length - 1].t, 2 * a); return a * Math.pow(b / a, clamp(u, 0, 1)); }
@@ -539,7 +635,7 @@ function renderSmooth() {
   fsPass(R.comp, null, W, H, [['uD', F.A[0]], ['uA', F.A[1]], ['uE', F.A[2]], ['uB', F.Q[0]]], u => {
     gl.uniform4f(u.uP, PROJ[0], PROJ[5], PROJ[9], PROJ[10]); gl.uniform1f(u.uP14, PROJ[14]); gl.uniform2f(u.uRes, W, H);
     gl.uniform3f(u.uL, Lv[0], Lv[1], Lv[2]);
-    gl.uniform1f(u.uAmb, analysis ? 0.55 : S.mode === 'heat' ? 0.3 : 0.035); gl.uniform1f(u.uSun, analysis ? 0.6 : S.mode === 'heat' ? 0.45 : 1.3); gl.uniform1f(u.uBK, glow ? 0.85 : 0);
+    gl.uniform1f(u.uAmb, analysis ? 0.55 : S.mode === 'heat' ? 0.3 : 0.035); gl.uniform1f(u.uSun, analysis ? 0.6 : S.mode === 'heat' ? 0.45 : 1.3); gl.uniform1f(u.uBK, glow ? 0.6 : 0);
   });
   gl.disable(gl.BLEND); gl.depthFunc(gl.LEQUAL);
 }
@@ -558,15 +654,19 @@ function drawMoonlets() {
   gl.uniformMatrix4fv(u.uView, false, VIEW); gl.uniformMatrix4fv(u.uProj, false, PROJ); gl.uniform3f(u.uOff, c[0], c[1], c[2]);
   gl.uniform1f(u.uPS, canvas.height / (2 * Math.tan(20 * Math.PI / 180))); gl.uniform1i(u.uMode, ['look', 'origin', 'heat', 'fate'].indexOf(S.mode));
   gl.uniform3f(u.uL, Lv[0], Lv[1], Lv[2]); gl.uniform1f(u.uAmb, analysis ? 0.55 : 0.05); gl.uniform1f(u.uSun, analysis ? 0.6 : 1.2);
-  gl.uniform1f(u.uHot, 1);
+  gl.uniform1f(u.uHot, 1); gl.uniform1f(u.uT, performance.now() / 1000);
+  const tg = clamp((performance.now() - (S.accT0 || 0)) / 2600, 0, 1), days = ce ? 1e9 : A.t * LI.T0 / 86400;
+  gl.uniform1f(u.uGrow, 1 - Math.pow(1 - tg, 3));                 // moonlets condense out of the fading cloud
+  gl.uniform1f(u.uCool, 0.3 + 0.7 * Math.exp(-days / 8));         // and cool over the first weeks
   gl.bindVertexArray(R.mvao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n + 1); gl.bindVertexArray(null);
+  drawEarthGlow(ce ? 0.32 * (1 - 0.6 * clamp(S.cent.u, 0, 1)) : 0.5);
   if (ce) drawDisk(S.accInfo.Rp, ce.rd, ce.Md, ce.thd); else if (A.disk) drawDisk(S.accInfo.Rp, A.disk.rd, A.disk.M, A.disk.th);
 }
 function drawDisk(r0, r1, Md, th) {
   if (!(Md > 0) || r1 <= r0 * 1.01) return;
   const c = S.accInfo.centre, P = R.dk, u = P.u; gl.useProgram(P.p);
   gl.uniformMatrix4fv(u.uView, false, VIEW); gl.uniformMatrix4fv(u.uProj, false, PROJ); gl.uniform3f(u.uOff, c[0], c[1], c[2]);
-  gl.uniform1f(u.uR0, r0 * 1.02); gl.uniform1f(u.uR1, r1); gl.uniform1f(u.uB, 0.08 + 0.85 * Math.sqrt(Math.min(1, Md / LI.ML))); gl.uniform1f(u.uT, performance.now() / 1000);
+  gl.uniform1f(u.uR0, r0 * 1.02); gl.uniform1f(u.uR1, r1); gl.uniform1f(u.uB, 0.06 + 0.6 * Math.sqrt(Math.min(1, Md / LI.ML))); gl.uniform1f(u.uT, performance.now() / 1000);
   gl.uniform1i(u.uMode, ['look', 'origin', 'heat', 'fate'].indexOf(S.mode)); gl.uniform1f(u.uTh, th || 0);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false);
   gl.bindVertexArray(R.disk); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 258); gl.bindVertexArray(null);
@@ -747,7 +847,7 @@ function startMoon() {
   if (!bodies) { S.moonState = 'skip'; return; }
   S.acc = new LI.Accretion(bodies, st.Mp, st.Rp, { fluid: true }); S.accStats = S.acc.stats(); S.accHist = [];
   S.accInfo = { centre: st.centre, pred: st.Mmoon, Md: st.Md, n0: S.acc.n, disk0: S.acc.disk ? S.acc.disk.M / LI.ML : 0, Rp: st.Rp, mantle: st.theiaMantle };
-  S.moonState = 'run'; S.moonPaused = false; S.accLastUI = 0;
+  S.moonState = 'run'; S.moonPaused = false; S.accLastUI = 0; S.accT0 = performance.now();
 }
 const MOON_PACE = 0.03 * 86400; // at most 0.03 days (about 40 minutes) of the month per frame: about a tenth of an orbit at the Roche limit
 function moonStep(now) {
@@ -1175,4 +1275,16 @@ function about() {
   <li>Tillotson parameters: Reinhardt &amp; Stadel 2017, MNRAS 467, 4252 (olivine from Marinova et al. 2011; iron from Benz et al. 1987)</li></ul>`);
 }
 window.LunaOrigin = { open, close, about };
+// development hook (?dev=1 only): load recorded snapshots and scrub through them with the real renderer
+if (/[?&]dev=1\b/.test(location.search)) window.LunaOriginDev = {
+  S, scrub, sim: () => sim,
+  inject(snaps) { const N = sim.N; S.paused = true; if (S.run === 'relax' || S.run === 'building') S.run = 'run';
+    S.snaps = snaps.map(s => { const pos = new Float32Array(N * 3), hv = new Uint16Array(N * 5);
+      for (let k = 0; k < N; k++) { for (let j = 0; j < 3; j++) { pos[k * 3 + j] = s.pos[k * 4 + j]; hv[k * 5 + j] = toHalf(s.vel[k * 4 + j]); } hv[k * 5 + 3] = toHalf(s.pos[k * 4 + 3]); hv[k * 5 + 4] = toHalf(s.vel[k * 4 + 3]); }
+      let fate = null, stats = null;
+      if (s.h > 0) { const st = sim.analyse({ pos: new Float32Array(s.pos), vel: new Float32Array(s.vel) }); fate = st.cls; if (st.clump) { const m = st.clump.members, c = [0, 0, 0]; m.forEach(k => { fate[k] = 3; for (let j = 0; j < 3; j++) c[j] += s.pos[k * 4 + j]; }); st.clump.pos = c.map(v => v / m.length); delete st.clump.members; } delete st.cls; stats = st; }
+      return { h: s.h, pos, hv, fate, stats }; }); },
+  // put the last injected snapshot into the simulation itself, analyse it and start the moonlet stage, as at the end of a run
+  finish(s) { sim.relax = false; sim.upload(sim.tPos[sim.cur], new Float32Array(s.pos)); sim.upload(sim.tVel[0], new Float32Array(s.vel));
+    S.replay = null; S.hours = s.h; takeSnap(true); S.run = 'done'; S.paused = false; startMoon(); updUI(); } };
 })();
