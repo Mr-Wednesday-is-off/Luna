@@ -50,6 +50,9 @@ button{cursor:pointer}
 #results small{color:var(--mute);white-space:nowrap}
 .iconbtn{height:44px;min-width:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(14px)}
 .iconbtn:hover{border-color:rgba(255,255,255,.3)}
+#appBtn{display:inline-flex;align-items:center;gap:7px;border-color:rgba(159,208,255,.45);color:var(--acc2)}#appBtn svg{width:18px;height:18px;flex:none}#appBtn[hidden]{display:none}
+#appPop{position:fixed;z-index:8;top:calc(max(12px,env(safe-area-inset-top)) + 54px);right:max(14px,env(safe-area-inset-right));width:min(340px,calc(100vw - 28px));padding:14px 16px 16px}#appPop[hidden]{display:none}
+#appPop h3{margin:0 0 6px;font-size:16px}#appPop p,#appPop li{font-size:14px;line-height:1.5}#appPop p{margin:6px 0}#appPop ol{margin:6px 0;padding-left:20px}#appPop .row{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}#appPop a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 /* dock */
 #dock,#odock,#idock,#sdock{position:fixed;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));width:360px;max-height:calc(100vh - 120px);display:flex;flex-direction:column;z-index:4}
 #tabs,#otabs,#itabs{display:flex;gap:4px;padding:6px;border-bottom:1px solid var(--line)}
@@ -155,7 +158,8 @@ details[open] summary{margin-bottom:6px}
 .legend+div{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
 @media (max-width:760px){
   #brand{display:none}
-  #searchWrap{width:min(220px,46vw)}
+  #searchWrap{width:min(220px,40vw)}
+  #appBtn span{display:none}#appBtn{padding:0 12px}
   #dock,#odock,#idock,#sdock{left:0;right:0;bottom:0;width:auto;border-radius:16px 16px 0 0;max-height:52vh;padding-bottom:env(safe-area-inset-bottom)}
   #dock.min .pane,#odock.min .pane,#idock.min .pane,#sdock.min .pane{display:none!important}
   #idock.short{max-height:40vh}
@@ -181,9 +185,11 @@ details[open] summary{margin-bottom:6px}
   <div class="seg chapters" id="chap" role="tablist" aria-label="Chapter"><button data-v="atlas" aria-pressed="true">Atlas</button><button data-v="orbit" aria-pressed="false">Orbit</button><button data-v="origin" aria-pressed="false">Origin</button></div></div>
   <div id="tools">
     <div id="searchWrap"><input id="search" type="search" placeholder="Find a crater, sea or landing…" autocomplete="off" aria-label="Search features and landing sites"><div id="results" class="glass" role="listbox"></div></div>
+    <button class="iconbtn" id="appBtn" hidden aria-haspopup="dialog" aria-label="Install Luna as an app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg><span>Install app</span></button>
     <button class="iconbtn" id="aboutBtn" aria-label="About the Moon">About</button>
   </div>
 </header>
+<div id="appPop" class="glass" role="dialog" aria-label="Install Luna" hidden></div>
 
 <section id="dock" class="glass" aria-label="Controls">
   <button id="dockToggle" aria-expanded="true">Hide controls</button>
@@ -1212,13 +1218,39 @@ if('serviceWorker' in navigator&&window.isSecureContext&&location.protocol!=='fi
   addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{APP.offline=true;appBox()}).catch(()=>{}))}
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;appBox()});
 addEventListener('appinstalled',()=>{installEvt=null;APP.standalone=true;appBox()});
+// Luna can only be installed from its own website. Inside the claude.ai page, or from the single downloaded file, the button sends people there.
+const APP_SITE='https://mr-wednesday-is-off.github.io/Luna/';
+const IS_IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function appMode(){
+  if(APP.standalone)return 'none';
+  if(installEvt)return 'prompt';
+  if(window.top!==window||location.protocol==='file:'||window.LUNA_ASSETS)return 'site';
+  return IS_IOS?'ios':'menu'}
+const APP_STEPS={
+  ios:'<ol><li>Tap the <b>Share</b> button in Safari.</li><li>Choose <b>Add to Home Screen</b>.</li></ol>',
+  menu:'<ol><li>Click the install icon at the right end of the address bar, <b>or</b></li><li>open the <b>⋮</b> menu, then <b>Cast, save and share</b>, then <b>Install Luna</b>. Some browsers call it <b>Install app</b> or <b>Add to Home screen</b>.</li></ol>'};
+async function appInstall(){const e=installEvt;if(!e)return;installEvt=null;e.prompt();await e.userChoice.catch(()=>{});appBox()}
 function appBoxHTML(){
-  if(APP.standalone)return '<p class="note">Running as an installed app. Everything except the high-detail maps works offline; those are saved once you\'ve used them.</p>';
-  if(installEvt)return '<button class="btn pri" id="installBtn" style="width:100%;margin:2px 0 6px">Install Luna as an app</button><p class="note" style="margin-top:0">Adds Luna to your home screen or app launcher, opens full screen, and works offline (about 18 MB saved).</p>';
-  if(APP.offline)return '<p class="note">Saved for offline use. To install it as an app, use your browser\'s menu: <b>Install app</b> or <b>Add to Home screen</b>.</p>';
-  return ''}
-function appBox(){const el=document.getElementById('appBox');if(!el)return;el.innerHTML=appBoxHTML();
-  const b=document.getElementById('installBtn');if(b)b.onclick=async()=>{const e=installEvt;if(!e)return;installEvt=null;e.prompt();await e.userChoice.catch(()=>{});appBox()}}
+  const m=appMode();
+  if(m==='none')return '<p class="note">Running as an installed app. Everything except the high-detail maps works offline; those are saved once you\'ve used them.</p>';
+  if(m==='prompt')return '<button class="btn pri" id="installBtn" style="width:100%;margin:2px 0 6px">Install Luna as an app</button><p class="note" style="margin-top:0">Adds Luna to your home screen or app launcher, opens full screen, and works offline (about 18 MB saved).</p>';
+  if(m==='site')return `<a class="btn pri" href="${APP_SITE}" target="_blank" rel="noopener" style="display:flex;justify-content:center;align-items:center;text-decoration:none;color:inherit;margin:2px 0 6px">Get Luna as an app</a><p class="note" style="margin-top:0">Luna installs from its own website. Open it, then press <b>Install app</b> at the top.</p>`;
+  return `<p class="note">${APP.offline?'Saved for offline use. ':''}To install Luna as an app:</p>${APP_STEPS[m]}`}
+function appPopHTML(m){
+  const x='<button class="btn" data-x>Close</button>';
+  if(m==='site')return `<h3>Get Luna as an app</h3><p>Luna installs from its own website, not from inside this page. Open the site, then press <b>Install app</b> at the top.</p><p class="note">${APP_SITE.replace('https://','')}</p><div class="row"><a class="btn pri" href="${APP_SITE}" target="_blank" rel="noopener">Open Luna's site</a>${x}</div>`;
+  if(m==='ios')return `<h3>Add Luna to your Home Screen</h3>${APP_STEPS.ios}<p class="note">It then opens full screen and works offline.</p><div class="row">${x}</div>`;
+  return `<h3>Install Luna</h3><p>Your browser hasn't offered its install button here yet, but you can install from its menu:</p>${APP_STEPS.menu}<p class="note">If Luna is already installed, the menu shows <b>Open in Luna</b> instead.</p><div class="row">${x}</div>`}
+function appBtnUpd(){const b=document.getElementById('appBtn');if(!b)return;const m=appMode();b.hidden=m==='none';
+  b.querySelector('span').textContent=m==='site'?'Get the app':'Install app';if(m==='none')appPopClose()}
+function appPopClose(){const p=document.getElementById('appPop');if(p)p.hidden=true}
+function appBox(){appBtnUpd();const el=document.getElementById('appBox');if(!el)return;el.innerHTML=appBoxHTML();
+  const b=document.getElementById('installBtn');if(b)b.onclick=appInstall}
+$('#appBtn').onclick=()=>{const m=appMode(),p=$('#appPop');if(m==='prompt'){appPopClose();return appInstall()}
+  if(!p.hidden)return appPopClose();p.innerHTML=appPopHTML(m);p.hidden=false;p.querySelector('[data-x]').onclick=appPopClose};
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('#appPop,#appBtn'))appPopClose()});
+addEventListener('keydown',e=>{if(e.key==='Escape')appPopClose()});
+appBtnUpd();
 
 function aboutHTML(){setTimeout(appBox,0);return `<h2>The Moon, by the numbers</h2><p class="en">Luna · Earth's only natural satellite</p><div id="appBox"></div>
 <table>
