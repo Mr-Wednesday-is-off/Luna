@@ -25,7 +25,7 @@ const lowEnd = innerWidth < 760 || (navigator.deviceMemory && navigator.deviceMe
 const qN = +new URLSearchParams(location.search).get('n'), qT = +new URLSearchParams(location.search).get('tend'), qR = +new URLSearchParams(location.search).get('reps'), qP = +new URLSearchParams(location.search).get('pace'); // test hooks: particle count, run length (h), number of error-bar repeats
 
 const S = {
-  tab: 'impact', preset: 'canonical', p: { ...PRESETS.canonical }, N: [4096, 8192, 16384].includes(qN) ? qN : lowEnd ? 4096 : 8192, mode: 'look', cut: false, labels: true, smooth: false, haze: true,
+  tab: 'impact', preset: 'canonical', p: { ...PRESETS.canonical }, N: [4096, 8192, 16384].includes(qN) ? qN : lowEnd ? 4096 : 8192, mode: 'look', cut: false, labels: true, smooth: false, haze: true, speed: 1,
   run: 'idle', spf: 2, frames: 0, steps: 0, lastSync: 0, hours: -1, tEnd: qT > 0 && qT < 24 ? qT : 24, moonState: 'idle', snaps: [], nextSnap: -1e9, stats: null,
   replay: null, playReplay: false, cam: { yaw: -0.55, pitch: 1.0, dist: 9 }, err: null, built: false, dirty: true
 };
@@ -51,6 +51,8 @@ function buildDOM() {
     <div class="row"><div class="btnrow"><button class="btn pri" id="iRun">Pause</button><button class="btn" id="iRestart">Run again</button></div>
       <div class="lab" style="margin-top:10px"><span>Replay</span><b id="iTimeV"></b></div>
       <input type="range" id="iTime" min="0" max="1000" step="1" value="0" aria-label="Replay time" disabled></div>
+    <div class="row" id="iSpeedRow" hidden><div class="lab"><span>Speed</span><b id="iSpeedV"></b></div>
+      <div class="seg" id="iSpeed"><button data-v="1" aria-pressed="true">1×</button><button data-v="2" aria-pressed="false">2×</button><button data-v="4" aria-pressed="false">4×</button><button data-v="fast" aria-pressed="false">Fast-forward</button></div></div>
     <div class="row" id="iCentRow" hidden><div class="lab"><span>The first centuries</span><b id="iCentV"></b></div>
       <input type="range" id="iCent" min="0" max="1000" step="1" value="0" aria-label="Time after the impact">
       <canvas id="iChart" style="display:block;width:100%;height:150px;margin-top:8px" role="img" aria-label="Chart of the Moon's mass and distance, and the inner disk's mass, over time"></canvas></div>
@@ -100,6 +102,7 @@ function buildDOM() {
   $$('#iMode button').forEach(b => b.onclick = () => { S.mode = b.dataset.v; seg('#iMode', S.mode); legend(); S.dirty = true; });
   $('#iCut').onclick = () => { S.cut = !S.cut; $('#iCut').setAttribute('aria-pressed', S.cut); if (S.cut) S.cam.pitch = 1.5; S.dirty = true; };
   $('#iHaze').onclick = () => { S.haze = !S.haze; $('#iHaze').setAttribute('aria-pressed', S.haze); legend(); S.dirty = true; };
+  $$('#iSpeed button').forEach(b => b.onclick = () => { S.speed = b.dataset.v === 'fast' ? 'fast' : +b.dataset.v; $$('#iSpeed button').forEach(x => x.setAttribute('aria-pressed', x === b)); updUI(); });
   $('#iSmooth').onclick = () => { if (R && R.fl === false) return; S.smooth = !S.smooth; $('#iSmooth').setAttribute('aria-pressed', S.smooth); legend(); S.dirty = true; };
   $('#iLabels').onclick = () => { S.labels = !S.labels; $('#iLabels').setAttribute('aria-pressed', S.labels); S.dirty = true; };
   $('#iTop').onclick = () => { S.cam.pitch = 1.5; S.cam.yaw = -Math.PI / 2; S.dirty = true; };
@@ -733,7 +736,7 @@ async function start(opt) {
   if (!gl) return;
   opt = opt && opt.ens ? opt : null; const tok = S.startTok = (S.startTok || 0) + 1;
   if (!opt) { S.ens = null; S.ensResult = null; S.runInfo = { preset: S.preset, p: { ...S.p }, N: S.N }; }
-  S.run = 'building'; S.paused = false; S.moonPaused = false; S.stats = null; S.snaps = []; S.replay = null; S.playReplay = false; S.bodyC = null; S.hours = -1; S.err = null; S.acc = null; S.accStats = null; S.moonState = 'idle'; S.cent = null; S.accHist = [];
+  S.run = 'building'; S.imp0 = null; S.paused = false; S.moonPaused = false; S.stats = null; S.snaps = []; S.replay = null; S.playReplay = false; S.bodyC = null; S.hours = -1; S.err = null; S.acc = null; S.accStats = null; S.moonState = 'idle'; S.cent = null; S.accHist = [];
   updUI(); await nextFrame(); await nextFrame(); if (tok !== S.startTok) return;
   try { sim.build({ ...(opt ? S.ens.p : S.p), N: S.N, seed: opt ? opt.seed : 7 }); makeAux(); } catch (e) { console.error(e); S.err = e.message; S.run = 'error'; updUI(); return; }
   S.run = 'relax'; S.spf = 2; S.frames = 0; S.steps = 0; S.lastSync = performance.now(); S.nextSnap = -1e9;
@@ -763,6 +766,7 @@ function sync(now) {
     return;
   }
   S.hours = t[1] * H_PER_T;
+  if (!S.ens && S.hours >= 0 && !S.imp0) S.imp0 = { t: now, h: S.hours };
   if (S.ens) { if (S.hours >= S.tEnd) ensNext(); else if (now - (S.ensUI || 0) > 1000) { S.ensUI = now; updUI(); } return; } // repeat runs: no replay snapshots, analyse only at the end
   if (S.hours >= S.nextSnap) {
     const post = S.hours >= 0;
@@ -770,7 +774,9 @@ function sync(now) {
     const big = sim.N >= 16384 ? 2 : 1;
     S.nextSnap = S.hours + (S.hours < 3 ? 0.1 : 0.25) * big;
   }
-  if (S.hours >= S.tEnd) { if (!S.snaps.length || S.snaps[S.snaps.length - 1].h < S.hours - 0.01) takeSnap(true); S.run = 'done'; S.paused = false; startMoon(); updUI(); }
+  if (S.hours >= S.tEnd) {
+    if (S.imp0 && now > S.imp0.t + 1000) S.impactRate = clamp((S.hours - S.imp0.h) / ((now - S.imp0.t) / 1000), 0.05, 0.6);
+    if (!S.snaps.length || S.snaps[S.snaps.length - 1].h < S.hours - 0.01) takeSnap(true); S.run = 'done'; S.paused = false; startMoon(); updUI(); }
 }
 /* ---------------- error bars: repeat the same collision with the particles placed differently ----------------
    Low-resolution SPH results scatter with the particle layout. This measures that noise at the chosen resolution.
@@ -849,10 +855,10 @@ function startMoon() {
   S.accInfo = { centre: st.centre, pred: st.Mmoon, Md: st.Md, n0: S.acc.n, disk0: S.acc.disk ? S.acc.disk.M / LI.ML : 0, Rp: st.Rp, mantle: st.theiaMantle };
   S.moonState = 'run'; S.moonPaused = false; S.accLastUI = 0; S.accT0 = performance.now(); S.accPrev = 0;
 }
-// Watchable pace for the Moon gathering itself: about 0.2 days per second just after the impact stage, easing up to
-// 0.6 days per second from day 2, so the first month takes a little over a minute. Real time, not per frame, so a fast
-// screen doesn't race through it.
-const moonRate = days => 0.2 + 0.4 * clamp((days - 0.3) / 1.7, 0, 1);   // simulated days per real second
+// Stage 2 pace. By default it carries on at the impact's own pace (measured while the collision ran, typically about
+// 0.6 simulated hours per real second), so the moonlets orbit at a speed you can follow; 2x and 4x double it once or twice.
+// Fast-forward is the earlier ramp: 0.2 days per second just after the impact, 0.6 from day 2.
+const moonRate = days => S.speed === 'fast' ? 0.2 + 0.4 * clamp((days - 0.3) / 1.7, 0, 1) : (S.impactRate || 0.5) / 24 * (+S.speed || 1);   // simulated days per real second
 function moonStep(now) {
   const A = S.acc, t0 = performance.now(), budget = innerWidth < 760 ? 8 : 11, end = MOON_DAYS * 86400 / LI.T0;
   const dtr = clamp((now - (S.accPrev || now)) / 1000, 0, 0.1); S.accPrev = now;
@@ -902,8 +908,13 @@ function scrub(u) {
 function leaveReplay() { if (!S.replay) return; S.replay = null; const l = [...S.snaps].reverse().find(s => s.fate); setFate(l ? l.fate : new Uint8Array(sim.N)); }
 
 /* ---------------- readouts ---------------- */
+function speedUI() {
+  const row = $('#iSpeedRow'); if (!row) return; const on = !!(S.acc && S.moonState === 'run' && !S.replay); row.hidden = !on; if (!on) return;
+  const d = S.acc.t * LI.T0 / 86400, r = moonRate(d), left = Math.max(0, MOON_DAYS - d) / r;
+  $('#iSpeedV').textContent = (S.speed === 'fast' ? `${fmt(r, 1)} days per second` : `${fmt(r * 24, 2)} hours per second`) + (left > 5 ? ` · month done in ${left > 90 ? Math.round(left / 60) + ' min' : Math.round(left) + ' s'}` : '');
+}
 function updUI() {
-  if (!$('#iRO')) return;
+  if (!$('#iRO')) return; speedUI();
   const run = S.run, st = S.ens ? S.ens.saved.stats : curStats(), h = S.replay ? S.replay.h : S.hours;
   const eh = ensHTML(); if ($('#iEns').dataset.h !== eh) { $('#iEns').innerHTML = eh; $('#iEns').dataset.h = eh; }
   const btn = $('#iRun');
@@ -948,8 +959,11 @@ function updUI() {
           ? `<b>The disk creeps back.</b> The Moon's gravity holds the hot inner disk inside the Roche limit. The disk slowly spreads: part of it drains onto Earth, and its push moves the Moon outward through resonances.`
           : `<b>Feeding the Moon.</b> The disk has spread back to the Roche limit. Material that crosses it clumps into moonlets, which ride the disk's resonances out to the Moon and are either swallowed or flung back into the disk.`; }
   }
+  if (ci && ci.ph.mf > 0 && (ci.end || ci.yr >= ci.ph.t99 / LI.YR) && !S.ens)
+    status += ` <br><b>What happens next.</b> The Moon keeps spiralling outward, pushed by the tides it raises on Earth, while Earth's day lengthens from a few hours toward 24. Today it's 60 Earth radii away and still leaving at 3.8 cm a year, but it will never escape: the drift stops when Earth's day has slowed to match the month. <button class="btn" id="iDrift" style="margin-top:6px">Watch it drift out to today →</button>`;
   if (S.ens) status = `Error-bar check, repeat ${S.ens.i + 1} of ${S.ens.seeds.length}: ${run === 'building' || run === 'relax' ? 'settling the planets' : h < 0 ? 'approaching' : `${fmt(h, 1)} of ${S.tEnd} hours`}…${S.paused ? ' Paused.' : ''}`;
-  $('#iStatus').innerHTML = status;
+  if ($('#iStatus').dataset.h !== status) { $('#iStatus').innerHTML = status; $('#iStatus').dataset.h = status;
+    const dr = $('#iDrift'); if (dr) dr.onclick = async () => { if (window.setChapter) { await window.setChapter('orbit', 'drift'); if (window.LunaOrbit && LunaOrbit.playDrift) LunaOrbit.playDrift(); } }; }
   if (ci) { const mr = []; const tm = (k, v) => mr.push(`<span>${k}</span><span>${v}</span>`);
     tm('Time since impact', fmtY(ci.yr));
     tm('The Moon', `${fmt(ci.M, 2)} Moon masses at ${fmt(ci.a, 1)} Earth radii`);

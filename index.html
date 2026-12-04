@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Luna — Lunar Atlas Lab</title>
+<link rel="artifact-thumbnail" href="thumb.jpg">
+<meta property="og:title" content="Luna — Lunar Atlas Lab"><meta property="og:description" content="An interactive Moon lab built on real NASA data: the Moon's birth, its orbit, and what you'd see standing on it.">
+<meta property="og:image" content="https://mr-wednesday-is-off.github.io/Luna/thumb.jpg"><meta property="og:image:alt" content="Artist's impression of the young, molten Earth inside its glowing debris ring, with a young moonlet"><meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#000000">
 <meta name="description" content="An interactive Moon lab built on real NASA data.">
@@ -1367,6 +1370,7 @@ async function setChapter(c,tab){
   else{ATLAS_EL.forEach(q=>{const e=$(q);if(e)e.style.display=''});resize();S.dirty=true;try{history.replaceState(null,'','#atlas')}catch(e){}}
 }
 $$('#chap button').forEach(b=>b.onclick=()=>setChapter(b.dataset.v));
+window.setChapter=setChapter; // used by Origin's "watch it drift" button
 
 /* ---------- surface observer (observer.js, loaded on demand) ---------- */
 async function enterObserver(lat,lon,name){

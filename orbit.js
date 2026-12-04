@@ -111,10 +111,12 @@ function buildDOM() {
   </div>
   <div class="pane" id="op-drift">
     <div class="row"><div class="lab">When <b id="dV"></b></div><input type="range" id="dT" min="-4.5" max="5" step="0.01" value="0" aria-label="Time in billions of years">
-      <div class="btnrow" style="margin-top:6px"><button class="btn" data-t="-4.5">Just after birth</button><button class="btn" data-t="-2.46">2.46 billion yrs ago</button><button class="btn pri" data-t="0">Today</button><button class="btn" data-t="0.8">When totality ends</button></div></div>
+      <div class="btnrow" style="margin-top:6px"><button class="btn" data-t="-4.5">Just after birth</button><button class="btn" data-t="-2.46">2.46 billion yrs ago</button><button class="btn pri" data-t="0">Today</button><button class="btn" data-t="0.8">When totality ends</button></div>
+      <button class="btn" id="dPlay" style="margin-top:6px;width:100%">▶ Play from the Moon's birth to today</button></div>
     <div class="row"><div class="readout" id="dRO"></div></div>
     <div class="row chips"><button class="chip" id="dNaive" aria-pressed="true">Show the naive extrapolation</button></div>
     <p class="note"><b>Why it drifts.</b> Earth spins faster than the Moon orbits, so the tidal bulge is carried slightly ahead of the Moon. The bulge's gravity tugs the Moon forward, raising its orbit, while the Moon drags back on the bulge and slows Earth's spin. Days lengthen by about 2 milliseconds a century.</p>
+    <p class="note"><b>Will it ever escape? No.</b> The push only lasts while Earth spins faster than the Moon orbits. As Earth's day stretches and the month lengthens, they meet at about 47 of today's days, with the Moon around 550,000 km away (about 1.45 times today's distance). Then Earth keeps one face to the Moon, the tidal bulge stops leading, and the Moon settles into a stable orbit. That's far inside the 1.5 million km where Earth's gravity beats the Sun's, so it stays bound. Getting there would take tens of billions of years, longer than the Sun has left, and the oceans that drive most of today's tides will have boiled away within about a billion years.</p>
     <p class="note"><b>Weak reasoning check.</b> Run today's 3.8 cm/yr backwards and the Moon would have been touching Earth 1.5 billion years ago (red dashes). Tidal rhythms in ancient rocks show it wasn't. Today's tides are unusually strong because the Atlantic happens to resonate with them.</p>
     <p class="note">Dots are measurements from tidal rock layers. Day and month lengths come from conserving the Earth–Moon spin, which reproduces the 16.9-hour day measured at 2.46 billion years ago. The earliest era and the future (dashed) are model-dependent; the future assumes today's oceans last, which they won't for more than about a billion years.</p>
   </div>
@@ -169,8 +171,9 @@ function buildDOM() {
   $('#oTotalOnly').onclick = () => { O.totalOnly = !O.totalOnly; $('#oTotalOnly').setAttribute('aria-pressed', O.totalOnly); O.ecl = null; };
   $('#fSpeed').oninput = e => setFall(+e.target.value);
   $$('[data-f]').forEach(b => b.onclick = () => setFall(+b.dataset.f));
-  $('#dT').oninput = e => { D.t = +e.target.value; updDrift(); };
-  $$('[data-t]').forEach(b => b.onclick = () => { D.t = +b.dataset.t; $('#dT').value = D.t; updDrift(); });
+  $('#dT').oninput = e => { stopDrift(); D.t = +e.target.value; updDrift(); };
+  $$('[data-t]').forEach(b => b.onclick = () => { stopDrift(); D.t = +b.dataset.t; $('#dT').value = D.t; updDrift(); });
+  $('#dPlay').onclick = () => (D.anim ? stopDrift() : playDrift());
   $('#dNaive').onclick = () => { D.naive = !D.naive; $('#dNaive').setAttribute('aria-pressed', D.naive); };
   $('#eM').oninput = e => { E.m = +e.target.value; EL.label = ''; EL.geoMiss = null; updEcl(); };
   $('#eS').oninput = e => { E.s = +e.target.value; EL.label = ''; EL.geoMiss = null; updEcl(); };
@@ -460,6 +463,14 @@ function distAt(t) {
   const h = KN[i + 1][0] - KN[i][0], s = (t - KN[i][0]) / h, h00 = 2 * s ** 3 - 3 * s ** 2 + 1, h10 = s ** 3 - 2 * s ** 2 + s, h01 = -2 * s ** 3 + 3 * s ** 2, h11 = s ** 3 - s ** 2;
   return h00 * KN[i][1] + h10 * h * m[i] + h01 * KN[i + 1][1] + h11 * h * m[i + 1];
 }
+// Play the drift from the Moon's birth to today in about 16 s, slow at first, when it moved fastest
+function playDrift() {
+  stopDrift(); const t0 = performance.now(), dur = 16000, btn = $('#dPlay'); if (btn) btn.textContent = '⏸ Stop';
+  D.anim = true; const step = now => { if (!D.anim) return; const u = Math.min(1, (now - t0) / dur), e = Math.pow(u, 1.7);
+    D.t = -4.5 + 4.5 * e; const s = $('#dT'); if (s) s.value = D.t; updDrift(); if (u < 1) D.raf = requestAnimationFrame(step); else stopDrift(); };
+  D.raf = requestAnimationFrame(step);
+}
+function stopDrift() { D.anim = false; if (D.raf) cancelAnimationFrame(D.raf); D.raf = 0; const b = $('#dPlay'); if (b) b.textContent = "▶ Play from the Moon's birth to today"; }
 const naiveAt = t => { const v = 1 + 6.5 * RATE * t / 384400; return v > 0 ? 384400 * Math.pow(v, 1 / 6.5) : 0; };
 function timeLabel(t) { if (Math.abs(t) < 0.005) return 'Today'; const s = Math.abs(t) >= 1 ? `${Math.abs(t).toFixed(2)} billion years` : `${Math.round(Math.abs(t) * 1000)} million years`; return t < 0 ? s + ' ago' : s + ' from now'; }
 function updDrift() {
@@ -502,6 +513,7 @@ function drawDrift() {
   txt('Your sky then: Moon and Sun at true size', sky.x + 8, sky.y + 10, { c: C.mute, s: 12, halo: false });
   const sk = ctx.createLinearGradient(0, box.y, 0, box.y + box.h); sk.addColorStop(0, '#0b1830'); sk.addColorStop(1, '#1d3354'); ctx.fillStyle = sk; ctx.fillRect(box.x, box.y, box.w, box.h);
   const ppd = box.w / field, my = box.y + box.h / 2;
+  if (!(box.w > 20 && box.h > 20) || !Number.isFinite(ppd * msz * my)) return;   // first frame after opening, before layout
   ctx.save(); ctx.beginPath(); ctx.rect(box.x, box.y, box.w, box.h); ctx.clip();
   const sxp = box.x + box.w * 0.78, sg = ctx.createRadialGradient(sxp, my, 0, sxp, my, ssz * ppd * 1.6); sg.addColorStop(0, '#fffaf0'); sg.addColorStop(0.32, '#fff1c9'); sg.addColorStop(0.34, 'rgba(255,241,201,.25)'); sg.addColorStop(1, 'rgba(255,241,201,0)');
   ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(sxp, my, ssz * ppd * 1.6, 0, Math.PI * 2); ctx.fill();
@@ -799,5 +811,5 @@ function about() {
   <h3>Eclipse statistics</h3><p>Shares of eclipse types for 2000 BCE–3000 CE are Fred Espenak's: total 26.7%, annular 33.2%, hybrid 4.8%, partial 35.3%.</p>
   <h3>Simplifications</h3><ul><li>Fall &amp; miss uses a two-body orbit (Earth and Moon only, no Sun).</li><li>The 3D view shows the Sun's direction, not its true distance; "Distance ÷5" compresses only the Moon's distance, never the sizes or the shadow geometry.</li><li>Day lengths in Drifting come from conserving Earth–Moon angular momentum and ignore solar tides, which slowed Earth a little more.</li></ul>`);
 }
-window.LunaOrbit = { open, close, about, _test: { EL, CITIES, eclMapData, buildEclList, place } }; // _test: used by tools/eclipse_map_check.js
+window.LunaOrbit = { open, close, about, playDrift: () => { if (O.tab !== 'drift') return; playDrift(); }, _test: { EL, CITIES, eclMapData, buildEclList, place } }; // _test: used by tools/eclipse_map_check.js
 })();
