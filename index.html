@@ -144,6 +144,8 @@ details[open] summary{margin-bottom:6px}
 #scaleNote{position:fixed;left:50%;top:33%;transform:translate(-50%,-50%);max-width:min(520px,80vw);pointer-events:none;text-align:center;z-index:2;display:none;color:var(--ink);text-shadow:0 0 4px #000}
 #scaleNote.show{display:block}
 #scaleNote div{font-size:13px;color:var(--mute)}
+#scaleNote.pl{top:96px;transform:translateX(-50%);background:rgba(8,12,20,.72);border-radius:12px;padding:8px 14px}
+@media (orientation:portrait){#scaleNote.pl{display:none}}   /* the line fills a portrait screen; the verdict is in the dock */
 #loader{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#000;z-index:20;transition:opacity .6s}
 #loader.hide{opacity:0;pointer-events:none}
 #loader h1{margin:0;font-weight:500;font-size:28px;letter-spacing:.04em}
@@ -292,9 +294,12 @@ details[open] summary{margin-bottom:6px}
       <button class="btn pri" data-cmp="side">Earth beside the Moon</button><button class="btn" data-cmp="dist">At true distance</button>
       <button class="btn" data-cmp="off" style="grid-column:1/-1">Back to the Moon</button></div>
       <div class="chips" style="margin-top:8px"><button class="chip" id="photonChip" aria-pressed="true">Light pulse (true-distance view)</button></div></div>
-    <div class="row"><div class="lab">Radio call to the Moon</div>
+    <div class="row"><div class="lab">Earth–Moon distance</div>
       <div class="chips" id="cmpDist"><button class="chip" data-d="384400" aria-pressed="true">Average · 384,400 km</button><button class="chip" data-d="356500" aria-pressed="false">Closest · 356,500 km</button><button class="chip" data-d="406700" aria-pressed="false">Farthest · 406,700 km</button></div>
-      <div class="btnrow" style="margin-top:8px"><button class="btn" id="radioBtn" style="grid-column:1/-1">Send a radio call from Earth</button></div>
+      <div class="chips" style="margin-top:8px"><button class="chip" id="plChip" aria-pressed="false">Line up the planets in the gap</button><button class="chip" id="plRing" aria-pressed="false" hidden>Saturn's rings</button></div>
+      <p class="note" id="plStatus" hidden></p>
+      <div class="lab" style="margin-top:10px">Radio call to the Moon</div>
+      <div class="btnrow"><button class="btn" id="radioBtn" style="grid-column:1/-1">Send a radio call from Earth</button></div>
       <p class="note" id="radioStatus">Sends one signal from Earth's surface to the Moon's and back, at the speed of light, with the Earth–Moon distance chosen above. It assumes an instant automatic reply, like a spacecraft's transponder; a person answering would add their own reaction time.</p></div>
     <div class="row"><div class="lab">Moon clock <span>time runs faster there</span></div>
       <div class="chips" id="mcFrom"><button class="chip" data-f="day" aria-pressed="true">Synced at midnight today</button><button class="chip" data-f="apollo" aria-pressed="false">Synced at the Apollo 11 landing</button></div>
@@ -768,7 +773,7 @@ function stepCall(now){const P=PHOTON,s=(now-S.call.t0)/1000;
 function setCmpDist(km){S.cmpD=km;PH_B=km/R_KM-EARTH_R;PH_T=(PH_B-PH_A)*R_KM/C_KMS;
   $$('#cmpDist .chip').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.d===km));
   const p=distLine.geometry.attributes.position;p.setX(1,km/R_KM-EARTH_R*1.6);p.needsUpdate=true;distLine.computeLineDistances();
-  if(S.cmp==='dist'){earthFg.position.set(km/R_KM,0,0);cmpNote()}PHOTON.t0=performance.now();
+  if(PL.ready)plLayout();if(S.cmp==='dist'){earthFg.position.set(km/R_KM,0,0);cmpNote()}PHOTON.t0=performance.now();
   if(S.call)S.call={t0:performance.now(),st:''};   // a call in flight restarts from Earth at the new distance
   S.dirty=true}
 S.cmpD=384400;
@@ -1487,19 +1492,73 @@ function updateExposure(snap){
 const RATIOS=[['Earth','Moon',6371,1737.4,true],['Pluto (dwarf)','Charon',1188.3,606],['Neptune','Triton',24622,1353.4],['Saturn','Titan',58232,2574.7],['Jupiter','Ganymede',69911,2634.1],['Uranus','Titania',25362,788.4],['Mars','Phobos',3389.5,11.1]];
 $('#ratios').innerHTML=RATIOS.map(([p,m,rp,rm,me])=>{const k=rm/rp,s=Math.max(60*k,1.2);return`<div class="ratio${me?' me':''}"><div class="nm">${esc(m)}<small>${esc(p)} · ${(k*100).toFixed(k<0.01?2:1)}% of width</small></div><div class="pair"><div class="host"></div><div class="moon" style="width:${s.toFixed(1)}px;height:${s.toFixed(1)}px"></div></div></div>`}).join('');
 function setCompare(m){S.cmp=m;closeInfo();const note=$('#scaleNote');
-  exitTele(false);distLine.visible=m==='dist';S.call=null;PHOTON.grp.visible=m==='dist'&&S.photon;PHOTON.t0=performance.now();
+  exitTele(false);distLine.visible=m==='dist';S.call=null;PL.grp.visible=m==='dist'&&PL.on;PHOTON.grp.visible=m==='dist'&&S.photon;PHOTON.t0=performance.now();
   if(m==='off'){earthFg.visible=false;earthBg.visible=true;note.classList.remove('show');updateCamera();return}
   earthBg.visible=false;earthFg.visible=true;
   const port=innerWidth<innerHeight;
   if(m==='side'){const g=1+0.9+EARTH_R;if(port){earthFg.position.set(0,g,0);rig.cmp.center.set(0,g/2-0.6,0)}else{earthFg.position.set(g,0,0);rig.cmp.center.set(g/2,0,0)}rig.cmp.dist=port?27:16;rig.cmp.yaw=port?0:0.25;rig.cmp.pitch=port?0:0.12;
     note.innerHTML='';note.classList.remove('show')}
   else{earthFg.position.set(S.cmpD/R_KM,0,0);const wide=innerWidth>760;rig.cmp.center.set(port?95:wide?EARTH_D*0.2:EARTH_D/2,0,0);rig.cmp.dist=port?440:wide?380:Math.max(330,330*0.62/(innerWidth/innerHeight));rig.cmp.yaw=0;rig.cmp.pitch=port?0:0.12;
-    cmpNote();const pn=$('#phNote');if(pn)pn.style.display=S.photon?'':'none'}
+    if(PL.on&&!port)rig.cmp.center.y=16;if(PL.ready)plLayout();cmpNote();const pn=$('#phNote');if(pn)pn.style.display=S.photon?'':'none'}
   S.anim=false;setAnimBtn();setSun(-55);updateCamera()}
 function cmpNote(){const km=S.cmpD,T=PH_T.toFixed(2),note=$('#scaleNote');
-  note.innerHTML=`${km.toLocaleString('en-US')} km<div>About ${Math.round(km/12742)} Earths would fit in the gap. At average distance, all the other planets lined up side by side would just squeeze in too.</div>${innerWidth>=760?`<div id="phNote">The small glowing dot is a pulse of light, moving at its true speed in real time. At this distance it takes ${T} s to cross from surface to surface, so a radio call to the Moon and its answer can never take less than ${(2*PH_T).toFixed(2)} s. Try the closest and farthest distances in the Compare tab.</div>`:`<div id="phNote">The small glowing dot is light at its true speed: ${T} s each way, so a call and its answer take at least ${(2*PH_T).toFixed(2)} s.</div>`}`;
+  if(PL.on){const gap=km-6371-1737.4,d=gap-PL_SUM,f=n=>Math.round(Math.abs(n)).toLocaleString('en-US');
+    note.innerHTML=`${km.toLocaleString('en-US')} km<div>${d>=0?`The planets fit, with <b>${f(d)} km</b> to spare.`:`The planets are <b>${f(d)} km</b> too wide: Neptune runs into the Moon.`}</div>`;
+    note.classList.add('show','pl');const st=$('#plStatus');st.innerHTML=plNote();st.hidden=false;return}
+  $('#plStatus').hidden=true;note.classList.remove('pl');
+  note.innerHTML=`${km.toLocaleString('en-US')} km<div>About ${Math.round(km/12742)} Earths would fit in the gap. Could all the other planets fit in it, side by side? Try "Line up the planets in the gap".</div>${innerWidth>=760?`<div id="phNote">The small glowing dot is a pulse of light, moving at its true speed in real time. At this distance it takes ${T} s to cross from surface to surface, so a radio call to the Moon and its answer can never take less than ${(2*PH_T).toFixed(2)} s. Try the closest and farthest distances in the Compare tab.</div>`:`<div id="phNote">The small glowing dot is light at its true speed: ${T} s each way, so a call and its answer take at least ${(2*PH_T).toFixed(2)} s.</div>`}`;
   note.classList.add('show');const pn=$('#phNote');if(pn)pn.style.display=S.photon?'':'none'}
 $$('[data-cmp]').forEach(b=>b.onclick=()=>setCompare(b.dataset.cmp));
+
+/* ---------- the planets lined up in the Earth–Moon gap ---------- */
+// Equatorial diameters and polar flattening from NASA's planetary fact sheets. Side by side with their poles upright,
+// what has to fit is the sum of the equatorial diameters: 387,941 km. Maps: Solar System Scope (CC BY 4.0).
+const PLANETS=[['Mercury',4879,0,0.25],['Venus',12104,0,0.25],['Mars',6792,0.00589,0.12],['Jupiter',142984,0.06487,0.36],['Saturn',120536,0.09796,0.25],['Uranus',51118,0.02293,0.25],['Neptune',49528,0.01708,0.53]];
+const PL_SUM=PLANETS.reduce((t,p)=>t+p[1],0),RING_IN=74500,RING_OUT=140220;   // Saturn's rings, C ring to F ring
+const PL={grp:new THREE.Group(),on:false,rings:false,ready:false,loading:false,items:[]};PL.grp.visible=false;scene.add(PL.grp);
+const PLANET_FS=`precision highp float;uniform sampler2D map;uniform vec3 sunDir;uniform vec3 camPos;uniform float opacity;varying vec2 vUv;varying vec3 vN;varying vec3 vW;
+void main(){vec3 n=normalize(vN),L=normalize(sunDir),V=normalize(camPos-vW);float d=max(dot(n,L),0.0),mu=max(dot(n,V),0.0);
+vec3 c=pow(texture2D(map,vUv).rgb,vec3(2.2));vec3 lit=c*d*1.6*(0.55+0.45*sqrt(mu))+c*0.015;vec3 col=1.0-exp(-lit*1.6);gl_FragColor=vec4(pow(col,vec3(1.0/2.2)),opacity);}`;
+const RING_FS=`precision highp float;uniform sampler2D map;uniform vec3 sunDir;varying vec2 vUv;
+void main(){vec4 t=texture2D(map,vUv);gl_FragColor=vec4(t.rgb*0.9,t.a*0.95);}`;
+async function plLoad(){if(PL.ready||PL.loading)return;PL.loading=true;
+  try{const tex=await Promise.all(PLANETS.map(p=>fetchBytes('planets/'+p[0].toLowerCase()+'.jpg',()=>{}).then(b=>texFrom(b)).then(prep)));
+    PLANETS.forEach(([name,d,f,uFace],i)=>{const r=d/2/R_KM,g=new THREE.Group();
+      const mat=new THREE.ShaderMaterial({uniforms:{map:{value:tex[i]},sunDir:moonU.sunDir,camPos:earthU.camPos,opacity:{value:1}},vertexShader:EARTH_VS,fragmentShader:PLANET_FS});
+      const m=new THREE.Mesh(new THREE.SphereGeometry(r,r>10?128:64,r>10?64:32),mat);m.scale.y=1-f;m.rotation.y=Math.PI/2-2*Math.PI*uFace;g.add(m);
+      const lab=plLabel(name);g.add(lab);PL.grp.add(g);PL.items.push({name,r,g,m,mat,lab})});
+    const rb=await fetchBytes('planets/saturn_ring.png',()=>{}),rt=await texFrom(rb,'image/png');rt.generateMipmaps=true;rt.minFilter=THREE.LinearMipmapLinearFilter;rt.anisotropy=Math.min(8,maxAniso);rt.needsUpdate=true;
+    const rg=new THREE.RingGeometry(RING_IN/R_KM,RING_OUT/R_KM,192,1),pos=rg.attributes.position,uv=rg.attributes.uv;
+    for(let i=0;i<pos.count;i++){const rr=Math.hypot(pos.getX(i),pos.getY(i))*R_KM;uv.setXY(i,(rr-RING_IN)/(RING_OUT-RING_IN),0.5)}
+    const ring=new THREE.Mesh(rg,new THREE.ShaderMaterial({uniforms:{map:{value:rt},sunDir:moonU.sunDir},vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,fragmentShader:RING_FS,transparent:true,side:THREE.DoubleSide,depthWrite:false}));
+    ring.rotation.x=Math.PI/2-0.38;ring.visible=false;PL.ring=ring;PL.items[4].g.add(ring);
+    PL.ready=true;plLayout()}
+  catch(e){console.warn('planet maps',e);PL.on=false;$('#plChip').setAttribute('aria-pressed',false);toast('Could not load the planet maps.')}
+  PL.loading=false}
+function plLabel(text){const c=document.createElement('canvas'),g=c.getContext('2d'),fs=40;g.font=`600 ${fs}px Inter, system-ui, sans-serif`;
+  c.width=Math.ceil(g.measureText(text).width)+36;c.height=fs+22;g.font=`600 ${fs}px Inter, system-ui, sans-serif`;
+  g.fillStyle='rgba(8,12,20,0.62)';const R=c.height/2;g.beginPath();g.moveTo(R,0);g.arcTo(c.width,0,c.width,c.height,R);g.arcTo(c.width,c.height,0,c.height,R);g.arcTo(0,c.height,0,0,R);g.arcTo(0,0,c.width,0,R);g.fill();
+  g.fillStyle='rgba(230,236,245,0.95)';g.textAlign='center';g.textBaseline='middle';g.fillText(text,c.width/2,c.height/2);
+  const t=new THREE.CanvasTexture(c),sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:false,sizeAttenuation:false}));sp.renderOrder=10;
+  const h=0.021;sp.scale.set(h*c.width/c.height,h,1);sp.center.set(0.5,1);return sp}
+// Lay them out from Earth's surface toward the Moon, touching. Any planet that runs into the Moon turns see-through.
+function plLayout(){let x=S.cmpD/R_KM-EARTH_R;const port=innerWidth<innerHeight;   // portrait views run the line up the screen
+  PL.items.forEach((it,i)=>{const cx=x-it.r;it.g.position.set(cx,0,0);x-=2*it.r;const see=cx-it.r<1;it.mat.uniforms.opacity.value=see?0.55:1;
+    if(it.mat.transparent!==see){it.mat.transparent=see;it.mat.depthWrite=!see;it.mat.needsUpdate=true}
+    // the three small inner planets share one label; the giants get their own below them
+    it.g.rotation.z=port?-Math.PI/2:0;
+    if(i>=3){it.lab.visible=true;if(port){it.lab.center.set(1,0.5);it.lab.position.set(-it.r-3,0,0)}else{it.lab.center.set(0.5,1);it.lab.position.set(0,-it.r*(1-PLANETS[i][2])-3,0)}}
+    else if(i!==1)it.lab.visible=false});
+  const v=PL.items[1];if(v&&!v.lab.userData.multi){v.g.remove(v.lab);v.lab=plLabel('Mercury · Venus · Mars');v.lab.userData.multi=true;v.g.add(v.lab)}
+  if(v){v.lab.visible=!port;v.lab.center.set(0.35,0);v.lab.position.set(0,9,0)}   // too crowded beside Earth's label in portrait
+  if(PL.ring)PL.ring.visible=PL.rings;S.dirty=true}
+function plNote(){const gap=S.cmpD-6371-1737.4,d=gap-PL_SUM,f=n=>Math.round(Math.abs(n)).toLocaleString('en-US');
+  return `Side by side, measured across their equators, the seven planets come to ${f(PL_SUM)} km. From Earth's surface to the Moon's it's ${f(gap)} km at this distance, so ${d>=0?`<b>they fit, with ${f(d)} km to spare</b>.`:`<b>they're ${f(d)} km too wide</b>. Try Farthest.`} They fit only when the Moon is more than about 396,000 km away, near its farthest. The three small dots next to Earth are Mercury, Venus and Mars. The popular version of this fact uses average widths and measures from centre to centre.${PL.rings?` With its rings, Saturn alone is ${f(2*RING_OUT)} km across, far more than its place in the line.`:''} <small>Planet maps © Solar System Scope, CC BY 4.0.</small>`}
+function setPlanets(on){PL.on=on;$('#plChip').setAttribute('aria-pressed',on);$('#plRing').hidden=!on;
+  if(on&&S.cmp!=='dist')setCompare('dist');else if(S.cmp==='dist'){rig.cmp.center.y=on&&innerWidth>=innerHeight?16:0;updateCamera()}if(on)plLoad();
+  PL.grp.visible=on&&S.cmp==='dist';if(S.cmp==='dist')cmpNote();S.dirty=true}
+$('#plChip').onclick=()=>setPlanets(!PL.on);
+$('#plRing').onclick=()=>{PL.rings=!PL.rings;$('#plRing').setAttribute('aria-pressed',PL.rings);if(PL.ring)PL.ring.visible=PL.rings;cmpNote();S.dirty=true};
 $$('#cmpDist .chip').forEach(b=>b.onclick=()=>setCmpDist(+b.dataset.d));$('#radioBtn').onclick=sendCall;
 S.photon=true;try{if(localStorage.getItem('luna-photon')==='0')S.photon=false}catch(e){}
 function setPhoton(on){S.photon=on;$('#photonChip').setAttribute('aria-pressed',on);try{localStorage.setItem('luna-photon',on?'1':'0')}catch(e){}
