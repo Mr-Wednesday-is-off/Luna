@@ -9,10 +9,10 @@
 
    VERSION is a hash of every file below, written by tools/stamp_sw.py. Run that before publishing:
    a new VERSION makes browsers replace the whole saved copy. */
-const VERSION = 'luna-59666699c504';
+const VERSION = 'luna-0d4307cc6561';
 const CORE = [
   './', 'index.html', 'manifest.webmanifest', 'three.min.js',
-  'orbit.js', 'origin.js', 'impact.js', 'observer.js', 'astronomy.min.js', 'features.json', 'sites.json', 'stars.json', 'learn.json', 'outlines.png',
+  'orbit.js', 'origin.js', 'impact.js', 'observer.js', 'astronomy.min.js', 'features.json', 'sites.json', 'stars.json', 'milkyway_4k.webp', 'learn.json', 'outlines.png',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon-48.png',
   'color_4k.jpg', 'relief_4k.webp', 'height_1440.png', 'earth_2k.jpg', 'moon_2k.jpg'
 ];

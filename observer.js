@@ -4,7 +4,9 @@
    Positions come from the same lunar theory as Tonight's Moon (Meeus-style series; libration and sub-solar point
    after Meeus ch. 53). The skyline is computed from LOLA laser heights (the 1440x720 grid, about 7.6 km per sample),
    so large mountains and crater rims are real and small hills are not. The ground near your feet is generated
-   texture, not data. Stars: Yale Bright Star Catalogue to magnitude 6. */
+   texture, not data. Stars: HYG v4.1 to magnitude 7.5 (CC BY-SA 4.0). Milky Way glow: NASA SVS Deep Star Maps 2020.
+   Zodiacal light and the outer corona: a simplified model that follows the trends in published measurements
+   (Leinert et al. 1998), in S10 units (one 10th-magnitude star per square degree). Planets: Astronomy Engine, seen from the Moon. */
 (function () {
 'use strict';
 const DEG = Math.PI / 180, R_M = 1737400, EYE = 1.7;
@@ -132,7 +134,9 @@ function horAt(az) { const H = O.hor.hor, x = ((az % 360) + 360) % 360 / 360 * N
 function sunClear(sky) { return clamp((sky.sun.alt - horAt(sky.sun.az) + 0.267) / 0.534, 0, 1); }
 
 /* ---------- three.js scene ---------- */
-let scene, cam, starPts, starMat, sunCore, sunGlare, earthMesh, earthMat, groundMesh, groundMat, earthPath, sunPath, nowDot, nrmTex, albTex;
+let scene, cam, starPts, starMat, sunCore, sunGlare, earthMesh, earthMat, groundMesh, groundMat, earthPath, sunPath, nowDot, nrmTex, albTex, skyMat, skyMesh, earthGlare, planetPts;
+const EPS0 = 23.4392911 * DEG, GAL_C = [266.405, -28.936];   // J2000 obliquity; galactic centre RA, Dec
+const PLANETS = [['Mercury', 5200], ['Venus', 6400], ['Mars', 3600], ['Jupiter', 5000], ['Saturn', 4600], ['Uranus', 9000]];   // name, colour temperature for the dot
 function sprite(stops, size) {
   const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d'), gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
   for (const [o, col] of stops) gr.addColorStop(o, col); g.fillStyle = gr; g.fillRect(0, 0, size, size);
@@ -142,8 +146,10 @@ function kelvinRGB(K) { // approximate black-body colour, toned down so stars st
   const t = K / 100; let r, g, b;
   r = t <= 66 ? 255 : 329.7 * Math.pow(t - 60, -0.1332); g = t <= 66 ? 99.47 * Math.log(t) - 161.1 : 288.1 * Math.pow(t - 60, -0.0755);
   b = t >= 66 ? 255 : t <= 19 ? 0 : 138.5 * Math.log(t - 10) - 305.0;
-  const c = [r, g, b].map(v => clamp(v, 0, 255) / 255); return c.map(v => 0.55 + 0.45 * v);
+  const c = [r, g, b].map(v => clamp(v, 0, 255) / 255); return c.map(v => 0.4 + 0.6 * v);
 }
+const eqToEcl0 = (ra, de) => { const x = Math.cos(de * DEG) * Math.cos(ra * DEG), y = Math.cos(de * DEG) * Math.sin(ra * DEG), z = Math.sin(de * DEG);
+  return [x, Math.cos(EPS0) * y + Math.sin(EPS0) * z, -Math.sin(EPS0) * y + Math.cos(EPS0) * z]; };
 function build() {
   scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(O.fov, 1, 0.1, 5000);
   // stars: J2000 ecliptic unit vectors; one matrix per frame turns them into the local sky
@@ -153,12 +159,57 @@ function build() {
     pos.set([x, Math.cos(eps) * y + Math.sin(eps) * z, -Math.sin(eps) * y + Math.cos(eps) * z], i * 3); mag[i] = d[4 * i + 2]; col.set(kelvinRGB(d[4 * i + 3] * 100), i * 3);
   }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); sg.setAttribute('mag', new THREE.BufferAttribute(mag, 1)); sg.setAttribute('scol', new THREE.BufferAttribute(col, 3));
-  starMat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { M: { value: new THREE.Matrix3() }, ps: { value: 1 }, dim: { value: 1 } },
-    vertexShader: `attribute float mag;attribute vec3 scol;uniform mat3 M;uniform float ps,dim;varying vec3 vC;varying float vA;
+  // stars: brightness follows flux (perceived roughly as its 0.45 power); stars fainter than the current limiting
+  // magnitude fade out, so glare from daylight or a bright Earth hides the faint ones first
+  starMat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { M: { value: new THREE.Matrix3() }, ps: { value: 1 }, dim: { value: 1 }, lim: { value: 7.3 }, sat: { value: 1 } },
+    vertexShader: `attribute float mag;attribute vec3 scol;uniform mat3 M;uniform float ps,dim,lim,sat;varying vec3 vC;varying float vA,vH;
       void main(){vec3 d=M*position;gl_Position=projectionMatrix*viewMatrix*vec4(d*1000.0,1.0);
-      float b=pow(2.512,1.2-mag);gl_PointSize=clamp(1.3+1.1*sqrt(b),1.3,6.0)*ps;vA=clamp(0.22+0.5*b,0.0,1.0)*dim;vC=scol;}`,
-    fragmentShader: `varying vec3 vC;varying float vA;void main(){float r=length(gl_PointCoord-0.5)*2.0;if(r>1.0)discard;gl_FragColor=vec4(vC,vA*(1.0-r*r));}` });
+      float f=pow(10.0,-0.4*(mag-1.0)),b=pow(f,0.33);
+      gl_PointSize=clamp(1.9+2.4*pow(f,0.3),1.9,9.0)*ps;vH=clamp((1.5-mag)/3.0,0.0,1.0);
+      vA=clamp(0.18+0.82*b,0.0,1.0)*dim*smoothstep(lim+0.35,lim-0.9,mag);vC=mix(vec3(1.0),scol,sat);}`,
+    fragmentShader: `varying vec3 vC;varying float vA,vH;void main(){vec2 q=gl_PointCoord-0.5;float r2=dot(q,q)*4.0;if(r2>1.0)discard;
+      float i=exp(-r2*3.5)*(1.0-vH*0.4)+vH*(exp(-r2*9.0)+0.3*exp(-r2*2.0)*(1.0-r2));gl_FragColor=vec4(vC,clamp(vA*i*1.15,0.0,1.0));}` });
   starPts = new THREE.Points(sg, starMat); starPts.frustumCulled = false; starPts.renderOrder = 0; scene.add(starPts);
+  // planets: the same kind of dots, positions refreshed from Astronomy Engine (see planetsUpdate)
+  const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(PLANETS.length * 3), 3));
+  pg.setAttribute('mag', new THREE.BufferAttribute(new Float32Array(PLANETS.length).fill(99), 1));
+  pg.setAttribute('scol', new THREE.BufferAttribute(new Float32Array(PLANETS.flatMap(([, K]) => kelvinRGB(K))), 3));
+  planetPts = new THREE.Points(pg, starMat); planetPts.frustumCulled = false; planetPts.renderOrder = 0.5; scene.add(planetPts);
+  // the sky itself: the Milky Way (NASA's map of the light of stars too faint to draw one by one), the zodiacal light
+  // and gegenschein (sunlight scattered by dust between the planets) and, close to the Sun, the corona.
+  // Everything is worked out in S10 brightness units and then put through one gentle tone curve.
+  const mwTex = new THREE.TextureLoader().load('milkyway_4k.webp', () => { O.redraw = (O.redraw || 0) + 1; });
+  mwTex.wrapS = THREE.RepeatWrapping; mwTex.minFilter = THREE.LinearMipmapLinearFilter; mwTex.anisotropy = 4;
+  skyMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, side: THREE.BackSide,
+    uniforms: { mw: { value: mwTex }, Mi: { value: new THREE.Matrix3() }, sunD: { value: new THREE.Vector3(0, 1, 0) }, pole: { value: new THREE.Vector3(0, 1, 0) },
+      gMW: { value: 0 }, gZL: { value: 0 }, k: { value: 4.7e-5 }, thr: { value: 215 }, mwK: { value: 4000 }, cA: { value: 0 } },
+    vertexShader: `varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0);}`,
+    fragmentShader: `precision highp float;uniform sampler2D mw;uniform mat3 Mi;uniform vec3 sunD,pole;uniform float gMW,gZL,k,thr,mwK,cA;varying vec3 vD;
+      const float EPS=0.40909280;
+      // zodiacal light (S10) by helio-ecliptic longitude dl and latitude b, both in degrees: simplified, after the trends in Leinert et al. 1998
+      float zodi(float dl,float b){dl=max(dl,12.0);float Ie=60.0+2400.0*pow(30.0/dl,2.3);
+        float w=clamp(17.0+(dl-30.0)*0.33,10.0,55.0);return 70.0+(Ie-70.0)*exp(-abs(b)/w);}
+      void main(){vec3 d=normalize(vD);
+        // Milky Way: local direction -> J2000 ecliptic -> J2000 equatorial -> the map (RA 0h at the centre, RA increasing leftward)
+        vec3 e=Mi*d;vec3 q=vec3(e.x,cos(EPS)*e.y-sin(EPS)*e.z,sin(EPS)*e.y+cos(EPS)*e.z);
+        vec2 uv=vec2(fract(0.5-atan(q.y,q.x)/6.2831853),0.5+asin(clamp(q.z,-1.0,1.0))/3.1415927);
+        vec2 gx=dFdx(uv),gy=dFdy(uv);gx.x-=floor(gx.x+0.5);gy.x-=floor(gy.x+0.5);
+        vec3 mc=pow(textureGrad(mw,uv,gx,gy).rgb,vec3(2.2))*0.6;float ml=dot(mc,vec3(0.3,0.5,0.2));vec3 mcol=mc/max(ml,1e-5);
+        ml=0.1*pow(ml/0.1,1.25);   // a little extra contrast: deeper dust lanes, darker gaps (the eye sees the bright clouds, not the faint wash)
+        float sMW=ml*mwK*gMW;
+        // zodiacal light, gegenschein, and the F and K corona inside about 12 degrees of the Sun
+        float el=degrees(acos(clamp(dot(d,sunD),-1.0,1.0))),b=degrees(asin(clamp(dot(d,pole),-1.0,1.0)));
+        vec3 dp=d-pole*dot(d,pole),sp=sunD-pole*dot(sunD,pole);float dl=degrees(acos(clamp(dot(normalize(dp+1e-6),normalize(sp+1e-6)),-1.0,1.0)));
+        float zl=(zodi(dl,b)+60.0*exp(-pow((180.0-el)/11.0,2.0)))*0.55;
+        float inner=6500.0*pow(15.0/max(el,0.27),2.4);
+        vec3 ax=normalize(pole-sunD*dot(pole,sunD)),ay=cross(sunD,ax);vec3 r=d-sunD*dot(d,sunD);float th=atan(dot(r,ay),dot(r,ax));
+        inner*=1.0+cA*smoothstep(5.0,0.6,el)*(0.55+0.45*cos(2.0*th))*(0.75+0.25*sin(5.0*th+1.7));   // brighter along the Sun's equator, with streamers
+        zl=mix(zl,inner,1.0-smoothstep(10.0,16.0,el));
+        float sZL=zl*gZL,s=sMW+sZL;
+        float c=k*600.0*log(1.0+max(s-thr,0.0)/600.0);
+        vec3 col=c*(mcol*sMW+vec3(1.0,0.94,0.84)*sZL)/max(s,1e-3);
+        col=1.0-exp(-col*2.2);gl_FragColor=vec4(pow(col,vec3(1.0/2.2)),1.0);}` });
+  skyMesh = new THREE.Mesh(new THREE.SphereGeometry(1500, 96, 48), skyMat); skyMesh.renderOrder = -1; skyMesh.frustumCulled = false; scene.add(skyMesh);
   sunGlare = sprite([[0, 'rgba(255,248,230,0.55)'], [0.1, 'rgba(255,240,215,0.22)'], [0.35, 'rgba(255,230,200,0.06)'], [1, 'rgba(255,220,190,0)']], 256); sunGlare.renderOrder = 1; scene.add(sunGlare);
   sunCore = sprite([[0, 'rgba(255,255,255,1)'], [0.42, 'rgba(255,253,245,1)'], [0.5, 'rgba(255,245,225,0.9)'], [0.56, 'rgba(255,240,215,0)'], [1, 'rgba(0,0,0,0)']], 128); sunCore.renderOrder = 2; scene.add(sunCore);
   earthMat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false,
@@ -172,6 +223,7 @@ function build() {
       vec3 day=c*max(d,0.0)*1.5;float rim=pow(1.0-mu,2.5);vec3 atm=vec3(0.3,0.55,1.0)*rim*smoothstep(-0.15,0.35,d)*0.8;
       vec3 red=vec3(1.0,0.32,0.08)*pow(1.0-mu,5.0)*ecl*1.8;vec3 col=1.0-exp(-(day+atm+red)*1.6);gl_FragColor=vec4(pow(col,vec3(1.0/2.2)),1.0);}` });
   earthMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 48), earthMat); earthMesh.renderOrder = 3; earthMesh.frustumCulled = false; scene.add(earthMesh);
+  earthGlare = sprite([[0, 'rgba(200,220,255,0.30)'], [0.12, 'rgba(190,212,255,0.12)'], [0.4, 'rgba(180,205,255,0.03)'], [1, 'rgba(170,200,255,0)']], 256); earthGlare.renderOrder = 2.8; scene.add(earthGlare);
   const lineMat = (c, o) => new THREE.LineDashedMaterial({ color: c, transparent: true, opacity: o, dashSize: 6, gapSize: 6, depthTest: false, depthWrite: false });
   earthPath = new THREE.Line(new THREE.BufferGeometry(), lineMat(0x7fb8ff, 0.75)); earthPath.renderOrder = 2.5; earthPath.frustumCulled = false; scene.add(earthPath);
   sunPath = new THREE.Line(new THREE.BufferGeometry(), lineMat(0xffd27f, 0.55)); sunPath.renderOrder = 2.5; sunPath.frustumCulled = false; scene.add(sunPath);
@@ -253,6 +305,8 @@ function update() {
   const yrs = (O.ms - Date.UTC(2000, 0, 1, 12)) / 3.15576e10, p = 50.29 / 3600 * yrs * DEG, cp = Math.cos(p), sp = Math.sin(p);
   const cols = [[cp, sp, 0], [-sp, cp, 0], [0, 0, 1]].map(v => toLocal(g.sel(v), F));
   starMat.uniforms.M.value.set(cols[0][0], cols[1][0], cols[2][0], cols[0][1], cols[1][1], cols[2][1], cols[0][2], cols[1][2], cols[2][2]);
+  skyMat.uniforms.Mi.value.set(cols[0][0], cols[0][1], cols[0][2], cols[1][0], cols[1][1], cols[1][2], cols[2][0], cols[2][1], cols[2][2]);
+  skyMat.uniforms.pole.value.copy(V3(cols[2])); skyMat.uniforms.sunD.value.copy(V3(sunL));
   // Sun
   const sep = Math.acos(clamp(dot(g.sun, g.earth), -1, 1)) / DEG, cover = overlapFrac(sep, 0.267, g.earthR);
   const clear = sunClear({ sun: sunAA }), vis = (1 - cover) * clear;
@@ -271,10 +325,34 @@ function update() {
   const gu = groundMat.uniforms; gu.sunL.value.copy(V3(sunL)); gu.sunAlt.value = sunAA.alt; gu.sunVis.value = vis; gu.earthL.value.copy(V3(earthL)); gu.earthLit.value = earthLit;
   // stars fade to nothing in daylight unless asked for: glare from sunlit ground hides them from eyes and cameras
   const day = sunAA.alt > -1 ? clamp((sunAA.alt + 1) / 3, 0, 1) * Math.max(vis, 0.15) : 0;
-  starMat.uniforms.dim.value = O.dayStars ? 1 : 1 - 0.93 * day;
+  // A bright Earth up at night: the sky stays black (no air to scatter Earthlight), but Earth and the ground it lights
+  // keep your eyes from fully dark-adapting, so faint stars and the Milky Way fade somewhat. An estimate, not a measurement.
+  const eUp = clamp((earthAA.alt - horAt(earthAA.az) + g.earthR) / (2 * g.earthR), 0, 1), eFrac = (1 - dot(g.sun, g.earth)) / 2, eGlare = eFrac * eUp * (1 - day);
+  const adapt = (1 - day) * (1 - day) * (1 - 0.35 * eGlare);
+  skyMat.uniforms.gMW.value = O.dayStars ? Math.max(adapt, 1 - 0.35 * eGlare) : adapt; skyMat.uniforms.gZL.value = adapt; skyMat.uniforms.cA.value = 1;
+  starMat.uniforms.lim.value = O.dayStars ? 7.3 : 7.3 - 3.5 * day - 1.2 * eGlare;
+  earthGlare.position.copy(V3(earthL, 490)); const egs = 2 * 490 * Math.tan(14 * DEG); earthGlare.scale.set(egs, egs, 1);
+  earthGlare.material.opacity = Math.pow(eFrac, 1.5) * eUp * (1 - 0.7 * day); earthGlare.visible = earthGlare.material.opacity > 0.01;
+  planetsUpdate();
+  starMat.uniforms.dim.value = O.dayStars ? 1 : (1 - 0.93 * day) * (1 - 0.25 * eGlare);
   starMat.uniforms.ps.value = A.renderer.getPixelRatio() * Math.min(Math.sqrt(70 / O.fov), 2.2);
-  O.now = { sunAA, earthAA, sep, cover, clear, vis, earthLit, earthFrac: (1 - dot(g.sun, g.earth)) / 2 };
+  O.now = { sunAA, earthAA, sep, cover, clear, vis, earthLit, earthFrac: eFrac, eGlare, adapt };
   if (Math.abs(O.ms - O.pathAt) > 12 * 36e5) buildPaths();
+}
+// Planets as seen from the Moon (Moon-centred, so even Venus at its closest is in the right place), refreshed every
+// few simulated hours. Needs Astronomy Engine, which loads in the background; until then there are simply no planets.
+function planetsUpdate() {
+  const Ast = window.Astronomy; if (!Ast || !planetPts || Math.abs(O.ms - (O.plAt || -1e15)) < 3 * 36e5) return;
+  O.plAt = O.ms;
+  try {
+    const tm = Ast.MakeTime(new Date(O.ms)), moon = Ast.GeoMoon(tm), pos = planetPts.geometry.attributes.position, mag = planetPts.geometry.attributes.mag, ce = Math.cos(EPS0), se = Math.sin(EPS0);
+    O.planets = PLANETS.map(([nm], i) => {
+      const v = Ast.GeoVector(nm, tm, true), x = v.x - moon.x, y = v.y - moon.y, z = v.z - moon.z, r = Math.hypot(x, y, z);
+      const p = [x / r, (ce * y + se * z) / r, (-se * y + ce * z) / r], m = Ast.Illumination(nm, tm).mag;
+      pos.setXYZ(i, p[0], p[1], p[2]); mag.setX(i, m); return { nm, p, mag: m };
+    });
+    pos.needsUpdate = true; mag.needsUpdate = true;
+  } catch (e) { O.planets = null; }
 }
 function buildPaths() {
   O.pathAt = O.ms; const F = O.frame, ep = [], spt = []; let emin = 90, emax = -90, lmin = 1e9, lmax = -1e9, bmin = 1e9, bmax = -1e9, nv = 0, nt = 0;
@@ -371,12 +449,18 @@ function labels() {
   edgeChip($('#slSunArrow'), sunCore, sUp, edgeChip($('#slEarthArrow'), earthMesh, eUp));
   for (const [i, az] of [[0, 0], [1, 90], [2, 180], [3, 270]]) place($('#slC' + i), V3(fromAltAz(Math.max(horAt(az), 0) + 1.2, az), 100), true);
   const M = starMat.uniforms.M.value.elements, dimmed = starMat.uniforms.dim.value < 0.5;
-  for (const L of O.starLbl) {
-    const p = L.p, v = [M[0] * p[0] + M[3] * p[1] + M[6] * p[2], M[1] * p[0] + M[4] * p[1] + M[7] * p[2], M[2] * p[0] + M[5] * p[1] + M[8] * p[2]], a = altAz(v);
-    place(L.el, V3(v, 1000), show && !dimmed && O.fov < 80 && a.alt > horAt(a.az) + 0.5);
-  }
+  const mv = p => [M[0] * p[0] + M[3] * p[1] + M[6] * p[2], M[1] * p[0] + M[4] * p[1] + M[7] * p[2], M[2] * p[0] + M[5] * p[1] + M[8] * p[2]];
+  const upBy = (v, m) => { const a = altAz(v); return a.alt > horAt(a.az) + m; };
+  for (const L of O.starLbl) { const v = mv(L.p); place(L.el, V3(v, 1000), show && !dimmed && O.fov < 80 && upBy(v, 0.5)); }
+  const lim = starMat.uniforms.lim.value, gz = skyMat.uniforms.gZL.value, sunDown = n.clear < 0.02 && n.cover < 0.98, S = O.g ? toLocal(O.g.sun, F) : [0, 1, 0];
+  PLANETS.forEach((_, i) => { const P = O.planets && O.planets[i], v = P && mv(P.p); place($('#slP' + i), v ? V3(v, 1000) : null, !!(show && P && P.mag < lim - 0.6 && upBy(v, 0.3))); });
+  const gc = mv(O.galC); place($('#slMW'), V3(gc, 1000), show && skyMat.uniforms.gMW.value > 0.45 && upBy(gc, 3));
+  const P = [M[6], M[7], M[8]], X = norm([P[1] * S[2] - P[2] * S[1], P[2] * S[0] - P[0] * S[2], P[0] * S[1] - P[1] * S[0]]), c25 = Math.cos(25 * DEG), s25 = Math.sin(25 * DEG);
+  const z1 = S.map((s, k) => c25 * s + s25 * X[k]), z2 = S.map((s, k) => c25 * s - s25 * X[k]), zl = z1[1] > z2[1] ? z1 : z2;
+  place($('#slZL'), V3(zl, 1000), show && sunDown && gz > 0.4 && n.sunAA.alt > horAt(n.sunAA.az) - 18 && upBy(zl, 3));
+  const anti = S.map(s => -s); place($('#slGS'), V3(anti, 1000), show && sunDown && gz > 0.6 && upBy(anti, 6));
 }
-const fmtDur = h => h >= 48 ? `${Math.floor(h / 24)} days ${Math.round(h % 24)} h` : h >= 1.5 ? `${Math.round(h)} hours` : `${Math.max(1, Math.round(h * 60))} minutes`;
+const fmtDur = h => h >= 48 ? `${Math.floor(Math.round(h) / 24)} days ${Math.round(h) % 24} h` : h >= 1.5 ? `${Math.round(h)} hours` : `${Math.max(1, Math.round(h * 60))} minutes`;
 const dirName = az => ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(az / 45) % 8];
 function nextSunEvent(rise, from = O.ms) { // first time the Sun's centre crosses the computed skyline
   const f = t => { const s = skyAt(t).sun; return s.alt - horAt(s.az); };
@@ -416,6 +500,12 @@ function explain() {
   else t = `<b>Earth rises and sets once a month here.</b> You're near the edge of the side that faces Earth, and the monthly wobble (libration, the blue loop) carries Earth up over your horizon and back down again.`;
   if (O.ev && !O.ev.t && !O.ev.up) t += Math.abs(O.lat) > 75 ? ` <b>No sunrise this month.</b> Near the poles the Sun skims along the horizon, and here the skyline hides it completely. Permanently shadowed crater floors like this are among the coldest places known in the solar system and can trap water ice.` : ` <b>No sunrise this month:</b> the skyline hides the Sun the whole time.`;
   else if (O.ev && !O.ev.t && O.ev.up) t += ` <b>No sunset this month.</b> Near the poles some high ground stays sunlit for most of the year.`;
+  const below = horAt(n.sunAA.az) - n.sunAA.alt;
+  if (n.clear < 0.02 && n.cover < 0.98) {
+    if (below < 12) t += ` <b>The glow on the horizon.</b> The Sun is just below the skyline. With no air in the way, its outer atmosphere (the corona) and the zodiacal light, sunlight scattered by dust between the planets, rise from the horizon before every lunar sunrise and linger after every sunset. Apollo crews photographed them from lunar orbit.`;
+    else if (n.eGlare > 0.35) t += ` <b>Night under a bright Earth.</b> The sky stays black, since there's no air to scatter Earthlight, and the stars don't twinkle. But Earth is the brightest thing in the sky and lights up the ground, so your eyes can't fully adjust: the faintest stars and the Milky Way fade a little.`;
+    else t += ` <b>A truly dark night.</b> No air, so the stars are steady points that don't twinkle, and there's no airglow or light pollution. ${m.emax < -g.earthR ? 'With Earth never in the sky, this' : 'With Earth dim or out of sight, this'} is one of the darkest skies you could stand under anywhere near Earth. Look for the dark dust lanes in the Milky Way, and the faint gegenschein: sunlight reflected straight back by dust on the far side of us from the Sun.`;
+  }
   if (n.cover > 0.02) t += ` <b>Eclipse.</b> Earth is passing in front of the Sun. On Earth this is a lunar eclipse, and the red ring is every sunrise and sunset on Earth at once, lighting the Moon red.`;
   $('#obExplain').innerHTML = t;
 }
@@ -449,10 +539,12 @@ function buildUI() {
   lab.innerHTML = '<div class="lb site" id="slEarth"><i class="d"></i><span>Earth</span></div><div class="lb" id="slSun"><i class="d" style="background:#ffe7a8;border-color:#ffe7a8"></i><span>Sun</span></div>' +
     '<button class="obarrow" id="slEarthArrow" aria-label="Look at Earth"><i>➤</i>Earth</button><button class="obarrow" id="slSunArrow" aria-label="Look at the Sun"><i>➤</i>Sun</button>' +
     ['N', 'E', 'S', 'W'].map((c, i) => `<div class="lb obc" id="slC${i}"><span>${c}</span></div>`).join('') +
-    STARS.names.map(([i, nm]) => `<div class="lb obs" data-st="${i}"><span>${A.ui.esc(nm)}</span></div>`).join('');
+    STARS.names.map(([i, nm]) => `<div class="lb obs" data-st="${i}"><span>${A.ui.esc(nm)}</span></div>`).join('') +
+    PLANETS.map(([nm], i) => `<div class="lb obs obp" id="slP${i}"><span>${nm}</span></div>`).join('') +
+    '<div class="lb obs obk" id="slMW"><span>Milky Way core</span></div><div class="lb obs obk" id="slZL"><span>Zodiacal light</span></div><div class="lb obs obk" id="slGS"><span>Gegenschein</span></div>';
   document.body.insertBefore(lab, $('#labels'));
   $('#slEarthArrow').onclick = () => lookEarth(false); $('#slSunArrow').onclick = lookSun;
-  const eps = 23.4392911 * DEG;
+  const eps = 23.4392911 * DEG; O.galC = eqToEcl0(GAL_C[0], GAL_C[1]);
   O.starLbl = $$('#slabels [data-st]').map(el => { const i = +el.dataset.st, ra = STARS.d[4 * i] * DEG, de = STARS.d[4 * i + 1] * DEG, x = Math.cos(de) * Math.cos(ra), y = Math.cos(de) * Math.sin(ra), z = Math.sin(de);
     return { el, p: [x, Math.cos(eps) * y + Math.sin(eps) * z, -Math.sin(eps) * y + Math.cos(eps) * z] }; });
   const bar = document.createElement('div'); bar.id = 'obsbar'; bar.className = 'glass'; bar.style.display = 'none';
@@ -473,7 +565,7 @@ function buildUI() {
     <p class="note" id="obExplain"></p>
     <p class="note"><b>Black sky at noon.</b> With no air to scatter sunlight, the sky stays black even when the Sun is up. The stars are still there, but the glare from sunlit ground hides them from eyes and cameras, which is why Apollo photos show none. Turn on "Stars in daylight" to see them anyway.</p>
     <p class="note"><b>A different pole star.</b> The Moon's axis is tilted only 1.5° to its orbit around the Sun, so its north pole points into Draco, not at Polaris. The stars circle that point once a month.</p>
-    <p class="note"><b>What's real here.</b> Positions of the Sun, Earth and stars come from the same lunar theory as Tonight's Moon, good to a fraction of a degree. The skyline is computed from <span id="obTerrain">LOLA laser heights</span>: mountains and crater rims are real, but anything smaller than that spacing is smoothed away. The ground near your feet is invented texture, not data. At night with no Earth in the sky the ground is shown a touch brighter than it would really be, so you can see the skyline. Earth's clouds aren't shown. Stars: Yale Bright Star Catalogue.</p>
+    <p class="note"><b>What's real here.</b> Positions of the Sun, Earth and stars come from the same lunar theory as Tonight's Moon, good to a fraction of a degree. The skyline is computed from <span id="obTerrain">LOLA laser heights</span>: mountains and crater rims are real, but anything smaller than that spacing is smoothed away. The ground near your feet is invented texture, not data. At night with no Earth in the sky the ground is shown a touch brighter than it would really be, so you can see the skyline. Earth's clouds aren't shown. Stars: the HYG catalogue to magnitude 7.5, about the faintest a dark-adapted eye could see with no air. The Milky Way is NASA's map of the light of stars too faint to draw one by one (Deep Star Maps 2020). The zodiacal light and corona follow a simplified model of published measurements, and the fading from Earth's glare is an estimate of how far your eyes could adapt.</p>
   </div>`;
   document.body.appendChild(dock);
   const toggle = open => { dock.classList.toggle('min', !open); $('#sdockToggle').textContent = open ? 'Hide controls' : 'Show controls'; $('#sdockToggle').setAttribute('aria-expanded', open); setH(); };
@@ -528,9 +620,10 @@ async function nextEclipse() {
 async function enter(bridge, opts) {
   A = bridge; const tok = ++loadTok;   // leaving, or a newer Stand here, bumps loadTok and cancels this one
   if (!STARS) STARS = await (await fetch('stars.json')).json();
+  if (!window.Astronomy && bridge.loadScript && !O.astLoading) { O.astLoading = true; bridge.loadScript('astronomy.min.js').then(() => { O.plAt = -1e15; }).catch(() => { O.astLoading = false; }); }
   if (tok !== loadTok) return;
   if (!built) { build(); buildUI(); }
-  O.lat = opts.lat; O.lon = opts.lon; O.name = opts.name || ''; O.ms = opts.ms || Date.now(); O.frame = frameAt(O.lat, O.lon); O.pathAt = -1e15; O.ev = null;
+  O.lat = opts.lat; O.lon = opts.lon; O.name = opts.name || ''; O.ms = opts.ms || Date.now(); O.frame = frameAt(O.lat, O.lon); O.pathAt = -1e15; O.plAt = -1e15; O.ev = null;
   if (!(await loadTerrain(O.lat, O.lon, tok))) return;   // superseded by a later call
   O.hor = computeHorizon(O.lat, O.lon); placeGround();
   const fine = Object.values(TT).some(v => v);
@@ -560,11 +653,14 @@ function about() {
   <ul><li><b>Tidal locking.</b> From the side facing Earth, Earth barely moves while the stars and the Sun wheel past behind it.</li>
   <li><b>Libration.</b> Over a month Earth traces a small loop, up to about 8° across, because the orbit is slightly oval and tilted.</li>
   <li><b>The long day.</b> A lunar day lasts 29.5 Earth days, about two weeks of sunlight followed by two weeks of night.</li>
-  <li><b>Earth's phases.</b> Earth goes through phases opposite to the Moon's: full Earth at lunar midnight on the near side, when Earth is a lunar new Moon.</li></ul>
-  <p class="note">Positions: Meeus-style lunar theory, as in Tonight's Moon. Skyline: ${O.terrainNote || 'LOLA heights'}. Eclipse dates: Astronomy Engine. The ground near you is invented texture.</p>`);
+  <li><b>Earth's phases.</b> Earth goes through phases opposite to the Moon's: full Earth at lunar midnight on the near side, when Earth is a lunar new Moon.</li>
+  <li><b>The night sky.</b> With no air the stars don't twinkle and the sky between them is black. Near-side nights always come with a nearly full Earth overhead, bright enough to light the ground and dim the faintest stars. Far-side nights have no Earth at all: the darkest skies, with the Milky Way's dust lanes, the zodiacal light and the gegenschein.</li>
+  <li><b>Dawn without air.</b> For a day or so before sunrise the Sun's corona and the zodiacal light glow above the horizon where it's about to rise.</li></ul>
+  <p class="note">Positions: Meeus-style lunar theory, as in Tonight's Moon. Skyline: ${O.terrainNote || 'LOLA heights'}. Eclipse dates and planets: Astronomy Engine. Stars: HYG v4.1 (CC BY-SA 4.0). Milky Way: NASA Goddard SVS, Deep Star Maps 2020. Zodiacal light: after Leinert et al. (1998). The ground near you is invented texture.</p>`);
 }
 // rough memory held by surface-view terrain (for the diagnostics overlay)
 function mem() { let tb = 0, tn = 0, rb = 0, rn = 0; for (const k in TT) if (TT[k]) { tb += TT[k].byteLength; tn++; } for (const rg of REGS || []) if (rg.data) { rb += rg.data.byteLength; rn++; }
   return { tiles: tn, tileBytes: tb, regions: rn, regionBytes: rb, note: O.terrainNote || '', active }; }
-window.LunaObs = { enter, exit, about, mem, get active() { return active; }, _O: O };
+window.LunaObs = { enter, exit, about, mem, get active() { return active; }, _O: O, _skyAt: ms => skyAt(ms), _horAt: az => horAt(az), _lookAt: (az, alt, fov) => lookAt({ az, alt }, fov),
+  _radec: (ra, de) => { const p = eqToEcl0(ra, de), M = starMat.uniforms.M.value.elements; return altAz([M[0] * p[0] + M[3] * p[1] + M[6] * p[2], M[1] * p[0] + M[4] * p[1] + M[7] * p[2], M[2] * p[0] + M[5] * p[1] + M[8] * p[2]]); } };
 })();
