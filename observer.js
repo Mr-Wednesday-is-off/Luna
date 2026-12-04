@@ -53,6 +53,25 @@ const NAZ = 720;
    64 px/degree (about 474 m) inside six hand-picked regions. Without them (offline single file) it falls back to the
    Atlas's 7.6 km grid. */
 const TT = {}; let REGS = null, REG = null, REGL = [], loadTok = 0;
+async function greyPixels(url) {
+  const r = await fetch(url); if (!r.ok) throw new Error(url);
+  const bmp = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' }), cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
+  const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(bmp, 0, 0); const d = cx.getImageData(0, 0, bmp.width, bmp.height).data, g = new Uint8Array(bmp.width * bmp.height);
+  for (let i = 0; i < g.length; i++) g[i] = d[i * 4]; return { w: bmp.width, h: bmp.height, g };
+}
+// Ground brightness: the globe's 2.7 km colour map, times the region's finer WAC brightness ratio where there is one
+// (stored as ratio x 127.5; Hapke-normalised, so it carries no shading of its own to double up with the 3D lighting).
+function albAt(lat, lon) {
+  let a = A.albedoAt(lat, lon);
+  for (const r of REGL) { const im = r.imgData; if (!im) continue;
+    const x = w180(lon - r.lon[0]) * im.w / (r.lon[1] - r.lon[0]) - 0.5, y = (r.lat[1] - lat) * im.h / (r.lat[1] - r.lat[0]) - 0.5;
+    if (x >= 0 && y >= 0 && x < im.w - 1 && y < im.h - 1) { const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, g = im.g, W = im.w;
+      const v = (g[j * W + i] * (1 - fx) + g[j * W + i + 1] * fx) * (1 - fy) + (g[(j + 1) * W + i] * (1 - fx) + g[(j + 1) * W + i + 1] * fx) * fy;
+      a *= clamp(v / 127.5, 0.5, 1.8); } break; }
+  return a;
+}
+// Most terrain files store whole metres; the 5 m Apollo 17 core stores tenths of a metre about a base height.
+const unscale = (rg, h) => { if (!rg.scale) return h; const f = new Float32Array(h.length); for (let i = 0; i < h.length; i++) f[i] = h[i] * rg.scale + rg.base; return f; };
 async function loadTerrain(lat, lon, tok) {
   const keys = new Set(), lat0 = Math.max(-90, lat - 15), lat1 = Math.min(90, lat + 15), span = Math.abs(lat) + 15 > 80 ? 180 : Math.min(180, 15 / Math.cos(lat * DEG));
   for (let la = Math.floor((lat0 + 90) / 30) * 30 - 90; la < lat1; la += 30)
@@ -69,7 +88,10 @@ async function loadTerrain(lat, lon, tok) {
     // every region you're inside, finest first (the 25 m Taurus-Littrow close-up sits inside the 474 m Apollo 17 region)
     const inside = REGS.filter(r => lat > r.lat[0] + 0.05 && lat < r.lat[1] - 0.05 && w180(lon - r.lon[0]) > 0.05 && w180(lon - r.lon[1]) < -0.05)
       .sort((a, b) => (a.lat[1] - a.lat[0]) * (a.lon[1] - a.lon[0]) - (b.lat[1] - b.lat[0]) * (b.lon[1] - b.lon[0]));
-    for (const rg of inside) { if (!rg.data) rg.data = await get('terrain/' + rg.file); regl.push(rg); }
+    for (const rg of inside) { if (!rg.data) rg.data = unscale(rg, await get('terrain/' + rg.file)); regl.push(rg); }
+    // the region's photometrically normalised WAC brightness (about 400 m), for the ground's albedo; optional
+    const top = inside.find(r => !r.parent && r.img && r.img.m_per_px >= 100);
+    if (top && !top.imgData) try { top.imgData = await greyPixels('terrain/' + top.img.file); } catch (_) {}
   } catch (_) {}
   if (tok !== loadTok) return false;
   REGL = regl; REG = regl[0] || null; return true;
@@ -129,12 +151,12 @@ function computeHorizon(lat0, lon0) {
     const [dx, dy] = slopeAt(bl, bo, Math.max(3 * resAt(bl, bo), 75)), P = frameAt(bl, bo), n = norm([-dx, -dy, 1]);
     const ns = [n[0] * P.E[0] + n[1] * P.N[0] + n[2] * P.U[0], n[0] * P.E[1] + n[1] * P.N[1] + n[2] * P.U[1], n[0] * P.E[2] + n[1] * P.N[2] + n[2] * P.U[2]];
     const nl = toLocal(ns, F0); nrm.set([nl[0], nl[1], nl[2], 0], i * 4);
-    alb.set([A.albedoAt(bl, bo), bd / R_M / DEG, best / DEG, 0], i * 4);
+    alb.set([albAt(bl, bo), bd / R_M / DEG, best / DEG, 0], i * 4);
   }
   const [gx, gy] = slopeAt(lat0, lon0, Math.max(2 * r0, 50)), ln = norm([-gx, 1, gy]); // local ground normal in scene coords (x east, y up, z south)
   // smooth the per-azimuth normals and albedo over about ±2° so neighbouring columns don't band
   const sm = (src, w) => { const out = new Float32Array(src.length); for (let i = 0; i < NAZ; i++) for (let c = 0; c < 4; c++) { let s = 0; for (let j = -w; j <= w; j++) s += src[((i + j + NAZ) % NAZ) * 4 + c]; out[i * 4 + c] = s / (2 * w + 1); } return out; };
-  return { hor, dist, nrm: sm(nrm, 4), alb: sm(alb, 4), ground: ln, alb0: A.albedoAt(lat0, lon0), elev: h0 - EYE };
+  return { hor, dist, nrm: sm(nrm, 4), alb: sm(alb, 4), ground: ln, alb0: albAt(lat0, lon0), elev: h0 - EYE };
 }
 function destPt(lat, lon, bearing, dist) {
   const f1 = lat * DEG, d = dist / R_M, la = Math.asin(Math.sin(f1) * Math.cos(d) + Math.cos(f1) * Math.sin(d) * Math.cos(bearing));
@@ -348,7 +370,7 @@ function update() {
   earthGlare.position.copy(V3(earthL, 490)); const egs = 2 * 490 * Math.tan(14 * DEG); earthGlare.scale.set(egs, egs, 1);
   earthGlare.material.opacity = Math.pow(eFrac, 1.5) * eUp * (1 - 0.7 * day); earthGlare.visible = earthGlare.material.opacity > 0.01;
   planetsUpdate();
-  if (G3 && O.g3) LunaGround.frame(G3, { sunL: V3(sunL), earthL: V3(earthL), sunVis: 1 - cover, earthLit: eFrac * eUp, steps: innerWidth < 760 ? 30 : 44 });
+  if (G3 && O.g3) LunaGround.frame(G3, { sunL: V3(sunL), earthL: V3(earthL), sunVis: 1 - cover, earthLit: eFrac * eUp, steps: innerWidth < 760 ? 30 : 44, face: [Math.sin(O.yaw), -Math.cos(O.yaw)] });
   starMat.uniforms.dim.value = O.dayStars ? 1 : (1 - 0.93 * day) * (1 - 0.25 * eGlare);
   starMat.uniforms.ps.value = A.renderer.getPixelRatio() * Math.min(Math.sqrt(70 / O.fov), 2.2);
   O.now = { sunAA, earthAA, sep, cover, clear, vis, earthLit, earthFrac: eFrac, eGlare, adapt };
@@ -645,7 +667,8 @@ async function setSite(lat, lon, tok) {
   O.g3 = false; groundMesh.visible = true;
   bake3D(tok);
   const fine = Object.values(TT).some(v => v);
-  O.terrainNote = REG ? (REG.m_per_px ? `LROC stereo heights at ${REG.m_per_px} m here (${REG.name}), 474 m and 1.9 km farther out` : `LOLA and Kaguya heights at about 474 m here (${REG.name}), and 1.9 km farther out`) : fine ? 'LOLA and Kaguya heights at about 1.9 km' : 'LOLA heights on a grid about 7.6 km apart';
+  const rings = [...REGL.slice(1).map(r => (r.m_per_px || 474) + ' m'), '1.9 km'], ringTxt = rings.length > 1 ? rings.slice(0, -1).join(', ') + ' and ' + rings[rings.length - 1] : rings[0];
+  O.terrainNote = REG ? (REG.m_per_px ? `LROC stereo heights at ${REG.m_per_px} m here (${REG.name}), ${ringTxt} farther out` : `LOLA and Kaguya heights at about 474 m here (${REG.name}), and 1.9 km farther out`) : fine ? 'LOLA and Kaguya heights at about 1.9 km' : 'LOLA heights on a grid about 7.6 km apart';
   // Open sky: the share of the overhead hemisphere not hidden by terrain. Each azimuth slice sees the sky from the
   // skyline up to the zenith, a solid angle proportional to 1 - sin(skyline).
   let f = 0; for (let i = 0; i < NAZ; i++) f += 1 - Math.sin(Math.max(0, O.hor.hor[i]) * DEG); O.skyOpen = f / NAZ;   // a skyline below level counts as level: the Moon's own body still hides the lower half
@@ -749,7 +772,7 @@ async function bake3D(tok) {
     if (!G3) G3 = LunaGround.create(A.renderer);
     const lat0 = O.lat, lon0 = O.lon, h0 = O.hor.elev, t0 = performance.now();
     const ok = await LunaGround.bake(G3, { R0: R_M + h0, eye: EYE, offset: [R_M * Math.cos(lat0 * DEG) * lon0 * DEG, R_M * lat0 * DEG], cancelled: () => tok !== loadTok,
-      sample: (x, z) => { const s = Math.hypot(x, z), p = s < 0.01 ? [lat0, lon0] : destPt(lat0, lon0, Math.atan2(x, -z), s); return [hSmooth(p[0], p[1]) - h0, A.albedoAt(p[0], p[1]), resAt(p[0], p[1])]; } });
+      sample: (x, z) => { const s = Math.hypot(x, z), p = s < 0.01 ? [lat0, lon0] : destPt(lat0, lon0, Math.atan2(x, -z), s); return [hSmooth(p[0], p[1]) - h0, albAt(p[0], p[1]), resAt(p[0], p[1])]; } });
     if (!ok || tok !== loadTok) return;
     O.g3 = true; O.g3ms = Math.round(performance.now() - t0); groundMesh.visible = false; O.redraw = (O.redraw || 0) + 1;
   } catch (e) { console.warn('3D ground unavailable:', e); O.g3 = false; groundMesh.visible = true; }

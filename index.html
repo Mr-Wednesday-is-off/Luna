@@ -700,7 +700,7 @@ const inBox=(rg,m)=>rig.lat>rg.lat[0]-m&&rig.lat<rg.lat[1]+m&&wrapLon(rig.lon-rg
 function wantedPatches(){
   const alt=cam.position.length()-1;if(!PATCH.regions||S.cmp!=='off'||S.tele||alt>=0.4)return {best:null,kid:null,alt};
   let best=null,kid=null;for(const rg of PATCH.regions)if(!rg.parent&&inBox(rg,1)){best=rg;break}
-  if(best&&alt<0.05)for(const rg of PATCH.regions)if(rg.parent===best.id&&inBox(rg,0.3)){kid=rg;break}
+  if(best&&alt<0.05)for(const rg of PATCH.regions)if(rg.parent===best.id&&!rg.surfaceOnly&&inBox(rg,0.3)){kid=rg;break}
   return {best,kid,alt}}
 // Loads finish asynchronously. If the view has moved on by the time one finishes, its result is not shown (the
 // download itself isn't aborted; patchData keeps it cached, so coming back is instant).
@@ -713,7 +713,7 @@ function patchCheck(){
     patchData(best).then(d=>{if(PATCH.pending===best.id)PATCH.pending=null;if(wantedPatches().best===best)showPatch(d);else PATCH.stale=(PATCH.stale||0)+1;patchCheck()})
       .catch(()=>{if(PATCH.pending===best.id)PATCH.pending=null});return}
   // close-ups inside the current region, below about 90 km
-  let kid=null;if(alt<0.05)for(const rg of PATCH.regions)if(rg.parent===best.id&&inBox(rg,0.3)){kid=rg;break}
+  let kid=null;if(alt<0.05)for(const rg of PATCH.regions)if(rg.parent===best.id&&!rg.surfaceOnly&&inBox(rg,0.3)){kid=rg;break}
   if(!kid){if(PATCH.det)showDetail(null);return}
   if(PATCH.det&&PATCH.det.rg===kid)return;if(PATCH.pending===kid.id)return;PATCH.pending=kid.id;
   patchData(kid,PATCH.cur).then(d=>{if(PATCH.pending===kid.id)PATCH.pending=null;

@@ -180,6 +180,29 @@
     "m_per_px": 14.2,
     "src": "LROC NAC orthomosaic NAC_DTM_APOLLO17_MOSAIC_5M (detail finer than ~60 m) over LROC WAC 643 nm"
    }
+  },
+  {
+   "id": "apollo17c",
+   "name": "Apollo 17 landing area",
+   "parent": "apollo17v",
+   "surfaceOnly": true,
+   "lat": [
+    20.022028931431034,
+    20.359722486189654
+   ],
+   "lon": [
+    30.592016691597397,
+    30.95138266663996
+   ],
+   "w": 2048,
+   "h": 2048,
+   "file": "r5/apollo17c.png",
+   "m_per_px": 5,
+   "scale": 0.1,
+   "base": -2604,
+   "src": "LROC NAC DTM NAC_DTM_APOLLO17 at its full 5 m, Arizona State University / NASA PDS",
+   "min": -2935.56787109375,
+   "max": -1528.5328369140625
   }
  ]
 }

@@ -145,14 +145,36 @@ float sunShadow(vec3 P,vec2 xz,float hP,float s){vec3 L=sunL;float lh=length(L.x
   for(int i=0;i<64;i++){if(float(i)>=uSteps)break;vec2 q=P.xz+dir*t;float sq=length(q);float hq=hFast(q);float yq=hq-uEye-dropAt(sq,hq);
     best=max(best,(yq-y0)/t);t*=1.33;if(t>3.0e5)break;}
   float aS=atan(tanS),aT=atan(best);return smoothstep(-0.0047,0.0047,aS-aT);}
-// your own shadow: a rough figure (body and helmet) standing where you are
-float meShadow(vec3 P,vec3 L){if(L.y<=0.01)return 1.0;float sh=1.0;
-  vec2 o=P.xz,d=L.xz;float A=dot(d,d),B=2.0*dot(o,d);
-  for(int c=0;c<2;c++){float rr=c==0?0.2:0.34,yb=c==0?-uEye:-0.95,yt=c==0?-0.95:-0.22;float Cc=dot(o,o)-rr*rr,disc=B*B-4.0*A*Cc;   // legs, then torso and backpack
-    if(disc>0.0&&A>1e-8){float t=(-B-sqrt(disc))/(2.0*A),t2=(-B+sqrt(disc))/(2.0*A);float y1=P.y+t*L.y,y2=P.y+t2*L.y;
-      if(t2>0.0&&max(y1,y2)>yb&&min(y1,y2)<yt)sh=0.0;}}
-  vec3 c=vec3(0.0,-0.08,0.0),oc=P-c;float b=dot(oc,L),cc=dot(oc,oc)-0.2*0.2,dd=b*b-cc;if(dd>0.0&&-b-sqrt(dd)>0.0)sh=0.0;
-  return sh;}
+// your own shadow: a suited astronaut (Apollo A7L proportions, about 1.85 m to the top of the helmet) standing where you
+// are and facing the way you look. Distance functions for legs, boots, arms, gloves, torso, backpack and helmet are
+// marched along the ray toward the Sun; the penumbra widens with distance as the Sun's half-degree disc dictates.
+float sdCap(vec3 p,vec3 a,vec3 b,float r){vec3 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)/dot(ba,ba),0.0,1.0);return length(pa-ba*h)-r;}
+float sdBox(vec3 p,vec3 c,vec3 he,float rr){vec3 q=abs(p-c)-he+rr;return length(max(q,0.0))+min(max(q.x,max(q.y,q.z)),0.0)-rr;}
+float meSDF(vec3 p){   // body frame: x to your right, y up from your feet, z the way you face
+  float d=sdCap(p,vec3(0.13,0.12,0.0),vec3(0.12,0.86,0.0),0.105);                       // legs
+  d=min(d,sdCap(p,vec3(-0.13,0.12,0.0),vec3(-0.12,0.86,0.0),0.105));
+  d=min(d,sdBox(p,vec3(0.13,0.06,0.05),vec3(0.07,0.06,0.15),0.03));                      // boots
+  d=min(d,sdBox(p,vec3(-0.13,0.06,0.05),vec3(0.07,0.06,0.15),0.03));
+  d=min(d,sdBox(p,vec3(0.0,1.13,0.0),vec3(0.24,0.33,0.15),0.08));                        // torso
+  d=min(d,sdBox(p,vec3(0.0,1.22,-0.28),vec3(0.23,0.34,0.11),0.03));                      // life-support backpack
+  d=min(d,sdBox(p,vec3(0.0,1.62,-0.27),vec3(0.17,0.07,0.09),0.03));                      // its oxygen purge unit on top
+  d=min(d,sdCap(p,vec3(0.33,1.38,0.0),vec3(0.37,0.95,0.07),0.075));                      // arms, a hand's width from the body
+  d=min(d,sdCap(p,vec3(-0.33,1.38,0.0),vec3(-0.37,0.95,0.07),0.075));
+  d=min(d,length(p-vec3(0.38,0.86,0.09))-0.07);d=min(d,length(p-vec3(-0.38,0.86,0.09))-0.07);   // gloves
+  d=min(d,length(p-vec3(0.0,1.66,0.03))-0.19);                                            // helmet
+  return d;}
+uniform vec2 uFace;
+float meShadow(vec3 P,vec3 L){if(L.y<=0.01)return 1.0;
+  vec2 f=normalize(uFace),rt=vec2(-f.y,f.x);
+  vec3 o=vec3(dot(P.xz,rt),P.y+1.7,dot(P.xz,f)),d=normalize(vec3(dot(L.xz,rt),L.y,dot(L.xz,f)));
+  // only march the stretch of the ray that passes over the figure (within 0.75 m horizontally, below 2 m)
+  float t0=0.0,t1=(2.0-o.y)/d.y;vec2 oh=o.xz,dh=d.xz;float A=dot(dh,dh),B=dot(oh,dh),C=dot(oh,oh)-0.5625;
+  if(A>1e-8){float disc=B*B-A*C;if(disc<0.0)return 1.0;float sq=sqrt(disc);t0=max(t0,(-B-sq)/A);t1=min(t1,(-B+sq)/A);}
+  else if(C>0.0)return 1.0;
+  if(t1<=t0)return 1.0;
+  float res=1.0,t=t0;
+  for(int i=0;i<40;i++){float h=meSDF(o+d*t),w=0.0047*t+0.004;res=min(res,smoothstep(-w,w,h));if(res<0.01||t>t1)break;t+=max(h*0.8,0.008);}
+  return res;}
 void main(){vec3 P=vP;float s=vS;vec2 xz=vXZ;vec3 V=normalize(-P);
   vec4 T=terr(xz);   // (height, dh/dx, dh/dz, albedo)
   float fw=length(fwidth(xz));vec3 dg=s<120.0?detail(xz,fw):vec3(0.0);
@@ -192,7 +214,7 @@ function create(renderer) {
   const slope = new THREE.ShaderMaterial({ vertexShader: BAKE_VS, fragmentShader: SLOPE_FS, depthTest: false, depthWrite: false, uniforms: { uH: { value: tmp.texture }, uD: { value: D0 } } });
   const U = { uHalf: { value: Array.from({ length: LEVELS }, (_, k) => half(k)) }, uEye: { value: 1.7 }, uR0: { value: 1737400 },
     sunL: { value: new THREE.Vector3(0, 1, 0) }, earthL: { value: new THREE.Vector3(0, 1, 0) }, sunVis: { value: 1 }, earthLit: { value: 0 },
-    uK: { value: 0.25 }, uKe: { value: 0.03 }, uSteps: { value: 48 }, uMe: { value: 1 }, uFill: { value: 0.012 }, uDOff: { value: Array.from({ length: 6 }, () => new THREE.Vector2()) },
+    uK: { value: 0.25 }, uKe: { value: 0.03 }, uSteps: { value: 48 }, uMe: { value: 1 }, uFace: { value: new THREE.Vector2(0, -1) }, uFill: { value: 0.012 }, uDOff: { value: Array.from({ length: 6 }, () => new THREE.Vector2()) },
     uROffF: { value: Array.from({ length: 4 }, () => new THREE.Vector2()) } };
   for (let k = 0; k < LEVELS; k++) U['T' + k] = { value: lev[k].texture };
   const mat = new THREE.ShaderMaterial({ vertexShader: GROUND_VS, fragmentShader: GROUND_FS, uniforms: U, depthTest: true, depthWrite: true, side: THREE.FrontSide });
@@ -239,7 +261,7 @@ async function bakeAll(G, opts) {
 }
 function frame(G, s) {   // per-frame lighting: sun and Earth directions in scene coordinates, eclipse and earthshine
   const U = G.U; U.sunL.value.copy(s.sunL); U.earthL.value.copy(s.earthL); U.sunVis.value = s.sunVis; U.earthLit.value = s.earthLit;
-  if (s.steps) U.uSteps.value = s.steps; if (s.me != null) U.uMe.value = s.me ? 1 : 0;
+  if (s.steps) U.uSteps.value = s.steps; if (s.me != null) U.uMe.value = s.me ? 1 : 0; if (s.face) U.uFace.value.set(s.face[0], s.face[1]);
 }
 function render(G, r, cam) {   // draw after the sky: far ground, then (with fresh depth) near ground
   for (const c of [G.cFar, G.cNear]) { c.fov = cam.fov; c.aspect = cam.aspect; c.position.copy(cam.position); c.quaternion.copy(cam.quaternion); c.updateProjectionMatrix(); c.updateMatrixWorld(); }
