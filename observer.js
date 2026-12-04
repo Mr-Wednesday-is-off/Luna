@@ -4,7 +4,7 @@
    Positions come from the same lunar theory as Tonight's Moon (Meeus-style series; libration and sub-solar point
    after Meeus ch. 53). The skyline is computed from LOLA laser heights (the 1440x720 grid, about 7.6 km per sample),
    so large mountains and crater rims are real and small hills are not. The ground near your feet is generated
-   texture, not data. Stars: HYG v4.1 to magnitude 7.5 (CC BY-SA 4.0). Milky Way glow: NASA SVS Deep Star Maps 2020.
+   texture, not data, in the old painted view; the 3D ground (ground.js) builds on the same heights. Stars: HYG v4.1 to magnitude 7.5 (CC BY-SA 4.0). Milky Way glow: NASA SVS Deep Star Maps 2020.
    Zodiacal light and the outer corona: a simplified model that follows the trends in published measurements
    (Leinert et al. 1998), in S10 units (one 10th-magnitude star per square degree). Planets: Astronomy Engine, seen from the Moon. */
 (function () {
@@ -86,6 +86,20 @@ function hBest(lat, lon) {
   const t = hT16(lat, lon); return Number.isFinite(t) ? t : hCoarse(lat, lon);
 }
 const hAt = hBest;
+// Smooth (Catmull-Rom) heights for the 3D ground. Straight-line interpolation leaves slope creases along the data grid,
+// which low sunlight turns into visible bands; this also feathers each region's edge into the coarser data around it.
+const crs = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+function bicubic(get, x, y) { const X = Math.floor(x), Y = Math.floor(y), fx = x - X, fy = y - Y, row = j => crs(get(X - 1, j), get(X, j), get(X + 1, j), get(X + 2, j), fx); return crs(row(Y - 1), row(Y), row(Y + 1), row(Y + 2), fy); }
+function hSmooth(lat, lon, from = 0) {
+  for (let k = from; k < REGL.length; k++) { const r = REGL[k], x = w180(lon - r.lon[0]) * r.w / (r.lon[1] - r.lon[0]) - 0.5, y = (r.lat[1] - lat) * r.h / (r.lat[1] - r.lat[0]) - 0.5;
+    if (x >= 1 && y >= 1 && x < r.w - 2 && y < r.h - 2) { const h = r.data, W = r.w, v = bicubic((i, j) => h[j * W + i], x, y), w = clamp(Math.min(x - 1, y - 1, r.w - 2 - x, r.h - 2 - y) / 6, 0, 1);
+      return w >= 1 ? v : v * w + hSmooth(lat, lon, k + 1) * (1 - w); } }
+  const tx = (((lon % 360) + 360) % 360) * 16 - 0.5, ty = clamp((90 - lat) * 16 - 0.5, 1, 2877.999);
+  const tv = (xx, yy) => { xx = ((xx % 5760) + 5760) % 5760; yy = clamp(yy, 0, 2879); const b = Math.floor(yy / 480), tile = TT[`${60 - b * 30}_${Math.floor(xx / 480) * 30}`]; return tile ? tile[(yy % 480) * 480 + xx % 480] : NaN; };
+  const ts = bicubic(tv, tx, ty); if (Number.isFinite(ts)) return ts;
+  const gx = (lon + 180) / 360 * 1440 - 0.5, gy = clamp((90 - lat) / 180 * 720 - 0.5, 1, 717.999);
+  return bicubic((i, j) => A.heightAt(90 - (clamp(j, 0, 719) + 0.5) / 4, (i + 0.5) / 4 - 180), gx, gy);
+}
 function resAt(lat, lon) { // sample spacing of the finest data covering a point, in metres
   for (const r of REGL) if (lat > r.lat[0] && lat < r.lat[1] && w180(lon - r.lon[0]) > 0 && w180(lon - r.lon[1]) < 0) return r.m_per_px || 474;
   return Number.isFinite(hT16(lat, lon)) ? 1900 : 7600;
@@ -334,6 +348,7 @@ function update() {
   earthGlare.position.copy(V3(earthL, 490)); const egs = 2 * 490 * Math.tan(14 * DEG); earthGlare.scale.set(egs, egs, 1);
   earthGlare.material.opacity = Math.pow(eFrac, 1.5) * eUp * (1 - 0.7 * day); earthGlare.visible = earthGlare.material.opacity > 0.01;
   planetsUpdate();
+  if (G3 && O.g3) LunaGround.frame(G3, { sunL: V3(sunL), earthL: V3(earthL), sunVis: 1 - cover, earthLit: eFrac * eUp, steps: innerWidth < 760 ? 30 : 44 });
   starMat.uniforms.dim.value = O.dayStars ? 1 : (1 - 0.93 * day) * (1 - 0.25 * eGlare);
   starMat.uniforms.ps.value = A.renderer.getPixelRatio() * Math.min(Math.sqrt(70 / O.fov), 2.2);
   O.now = { sunAA, earthAA, sep, cover, clear, vis, earthLit, earthFrac: eFrac, eGlare, adapt };
@@ -381,6 +396,7 @@ function frame(now) {
     O.lastKey = key; O.lastDraw = now; O._vr = null;
     update(); look();
     const r = A.renderer; r.setRenderTarget(null); r.clear(); r.render(scene, cam);
+    if (G3 && O.g3) LunaGround.render(G3, r, cam);
     labels();
   }
   if (now - O.ro > 250) { O.ro = now; readout(); }
@@ -565,7 +581,7 @@ function buildUI() {
     <p class="note" id="obExplain"></p>
     <p class="note"><b>Black sky at noon.</b> With no air to scatter sunlight, the sky stays black even when the Sun is up. The stars are still there, but the glare from sunlit ground hides them from eyes and cameras, which is why Apollo photos show none. Turn on "Stars in daylight" to see them anyway.</p>
     <p class="note"><b>A different pole star.</b> The Moon's axis is tilted only 1.5° to its orbit around the Sun, so its north pole points into Draco, not at Polaris. The stars circle that point once a month.</p>
-    <p class="note"><b>What's real here.</b> Positions of the Sun, Earth and stars come from the same lunar theory as Tonight's Moon, good to a fraction of a degree. The skyline is computed from <span id="obTerrain">LOLA laser heights</span>: mountains and crater rims are real, but anything smaller than that spacing is smoothed away. The ground near your feet is invented texture, not data. At night with no Earth in the sky the ground is shown a touch brighter than it would really be, so you can see the skyline. Earth's clouds aren't shown. Stars: the HYG catalogue to magnitude 7.5, about the faintest a dark-adapted eye could see with no air. The Milky Way is NASA's map of the light of stars too faint to draw one by one (Deep Star Maps 2020). The zodiacal light and corona follow a simplified model of published measurements, and the fading from Earth's glare is an estimate of how far your eyes could adapt.</p>
+    <p class="note"><b>What's real here.</b> Positions of the Sun, Earth and stars come from the same lunar theory as Tonight's Moon, good to a fraction of a degree. The skyline is computed from <span id="obTerrain">LOLA laser heights</span>: mountains and crater rims are real, but anything smaller than that spacing is smoothed away. The ground around you is 3D, built from those same heights. Craters smaller than about twice that spacing, boulders and the soil's texture are generated to match lunar statistics: they look like what's there, but they aren't a map of it. At night with no Earth in the sky the ground is shown a touch brighter than it would really be, so you can see the skyline. Earth's clouds aren't shown. Stars: the HYG catalogue to magnitude 7.5, about the faintest a dark-adapted eye could see with no air. The Milky Way is NASA's map of the light of stars too faint to draw one by one (Deep Star Maps 2020). The zodiacal light and corona follow a simplified model of published measurements, and the fading from Earth's glare is an estimate of how far your eyes could adapt.</p>
   </div>`;
   document.body.appendChild(dock);
   const toggle = open => { dock.classList.toggle('min', !open); $('#sdockToggle').textContent = open ? 'Hide controls' : 'Show controls'; $('#sdockToggle').setAttribute('aria-expanded', open); setH(); };
@@ -626,6 +642,8 @@ async function enter(bridge, opts) {
   O.lat = opts.lat; O.lon = opts.lon; O.name = opts.name || ''; O.ms = opts.ms || Date.now(); O.frame = frameAt(O.lat, O.lon); O.pathAt = -1e15; O.plAt = -1e15; O.ev = null;
   if (!(await loadTerrain(O.lat, O.lon, tok))) return;   // superseded by a later call
   O.hor = computeHorizon(O.lat, O.lon); placeGround();
+  O.g3 = false; groundMesh.visible = true;
+  bake3D(tok);
   const fine = Object.values(TT).some(v => v);
   O.terrainNote = REG ? (REG.m_per_px ? `LROC stereo heights at ${REG.m_per_px} m here (${REG.name}), 474 m and 1.9 km farther out` : `LOLA and Kaguya heights at about 474 m here (${REG.name}), and 1.9 km farther out`) : fine ? 'LOLA and Kaguya heights at about 1.9 km' : 'LOLA heights on a grid about 7.6 km apart';
   $('#obTerrain').textContent = O.terrainNote;
@@ -641,6 +659,20 @@ async function enter(bridge, opts) {
   frameStart(t.az, t.alt, innerWidth < 760 ? 80 : 70); readout();
   lastT = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
 }
+// The 3D ground (ground.js): measured heights around you, sampled here, with finer craters and boulders generated on the GPU.
+let G3 = null;
+async function bake3D(tok) {
+  try {
+    if (!window.LunaGround && A.loadScript) await A.loadScript('ground.js');
+    if (tok !== loadTok || !window.LunaGround || !LunaGround.supported(A.renderer)) return;
+    if (!G3) G3 = LunaGround.create(A.renderer);
+    const lat0 = O.lat, lon0 = O.lon, h0 = O.hor.elev, t0 = performance.now();
+    const ok = await LunaGround.bake(G3, { R0: R_M + h0, eye: EYE, offset: [R_M * Math.cos(lat0 * DEG) * lon0 * DEG, R_M * lat0 * DEG], cancelled: () => tok !== loadTok,
+      sample: (x, z) => { const s = Math.hypot(x, z), p = s < 0.01 ? [lat0, lon0] : destPt(lat0, lon0, Math.atan2(x, -z), s); return [hSmooth(p[0], p[1]) - h0, A.albedoAt(p[0], p[1]), resAt(p[0], p[1])]; } });
+    if (!ok || tok !== loadTok) return;
+    O.g3 = true; O.g3ms = Math.round(performance.now() - t0); groundMesh.visible = false; O.redraw = (O.redraw || 0) + 1;
+  } catch (e) { console.warn('3D ground unavailable:', e); O.g3 = false; groundMesh.visible = true; }
+}
 function exit() {
   loadTok++;   // a "Stand here" still loading should not open after you've left
   active = false; cancelAnimationFrame(raf); ptrs.clear();
@@ -655,12 +687,14 @@ function about() {
   <li><b>The long day.</b> A lunar day lasts 29.5 Earth days, about two weeks of sunlight followed by two weeks of night.</li>
   <li><b>Earth's phases.</b> Earth goes through phases opposite to the Moon's: full Earth at lunar midnight on the near side, when Earth is a lunar new Moon.</li>
   <li><b>The night sky.</b> With no air the stars don't twinkle and the sky between them is black. Near-side nights always come with a nearly full Earth overhead, bright enough to light the ground and dim the faintest stars. Far-side nights have no Earth at all: the darkest skies, with the Milky Way's dust lanes, the zodiacal light and the gegenschein.</li>
+  <li><b>Your shadow.</b> With the Sun behind you the ground brightens around your shadow's head: the opposition surge, where every grain hides its own shadow. Apollo crews saw it as a glow around their shadows.</li>
   <li><b>Dawn without air.</b> For a day or so before sunrise the Sun's corona and the zodiacal light glow above the horizon where it's about to rise.</li></ul>
-  <p class="note">Positions: Meeus-style lunar theory, as in Tonight's Moon. Skyline: ${O.terrainNote || 'LOLA heights'}. Eclipse dates and planets: Astronomy Engine. Stars: HYG v4.1 (CC BY-SA 4.0). Milky Way: NASA Goddard SVS, Deep Star Maps 2020. Zodiacal light: after Leinert et al. (1998). The ground near you is invented texture.</p>`);
+  <p class="note">Positions: Meeus-style lunar theory, as in Tonight's Moon. Skyline: ${O.terrainNote || 'LOLA heights'}. Eclipse dates and planets: Astronomy Engine. Stars: HYG v4.1 (CC BY-SA 4.0). Milky Way: NASA Goddard SVS, Deep Star Maps 2020. Zodiacal light: after Leinert et al. (1998). The 3D ground uses the measured heights; craters smaller than about twice the data spacing, boulders and soil texture are generated from lunar statistics.</p>`);
 }
 // rough memory held by surface-view terrain (for the diagnostics overlay)
 function mem() { let tb = 0, tn = 0, rb = 0, rn = 0; for (const k in TT) if (TT[k]) { tb += TT[k].byteLength; tn++; } for (const rg of REGS || []) if (rg.data) { rb += rg.data.byteLength; rn++; }
   return { tiles: tn, tileBytes: tb, regions: rn, regionBytes: rb, note: O.terrainNote || '', active }; }
 window.LunaObs = { enter, exit, about, mem, get active() { return active; }, _O: O, _skyAt: ms => skyAt(ms), _horAt: az => horAt(az), _lookAt: (az, alt, fov) => lookAt({ az, alt }, fov),
+  _g3: () => ({ ready: !!O.g3, ms: O.g3ms, G: G3 }),
   _radec: (ra, de) => { const p = eqToEcl0(ra, de), M = starMat.uniforms.M.value.elements; return altAz([M[0] * p[0] + M[3] * p[1] + M[6] * p[2], M[1] * p[0] + M[4] * p[1] + M[7] * p[2], M[2] * p[0] + M[5] * p[1] + M[8] * p[2]]); } };
 })();

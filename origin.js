@@ -25,7 +25,7 @@ const lowEnd = innerWidth < 760 || (navigator.deviceMemory && navigator.deviceMe
 const qN = +new URLSearchParams(location.search).get('n'), qT = +new URLSearchParams(location.search).get('tend'), qR = +new URLSearchParams(location.search).get('reps'), qP = +new URLSearchParams(location.search).get('pace'); // test hooks: particle count, run length (h), number of error-bar repeats
 
 const S = {
-  tab: 'impact', preset: 'canonical', p: { ...PRESETS.canonical }, N: [4096, 8192, 16384].includes(qN) ? qN : lowEnd ? 4096 : 8192, mode: 'look', cut: false, labels: true, smooth: true, haze: true,
+  tab: 'impact', preset: 'canonical', p: { ...PRESETS.canonical }, N: [4096, 8192, 16384].includes(qN) ? qN : lowEnd ? 4096 : 8192, mode: 'look', cut: false, labels: true, smooth: false, haze: true,
   run: 'idle', spf: 2, frames: 0, steps: 0, lastSync: 0, hours: -1, tEnd: qT > 0 && qT < 24 ? qT : 24, moonState: 'idle', snaps: [], nextSnap: -1e9, stats: null,
   replay: null, playReplay: false, cam: { yaw: -0.55, pitch: 1.0, dist: 9 }, err: null, built: false, dirty: true
 };
@@ -57,7 +57,7 @@ function buildDOM() {
     <div class="row"><p class="note" id="iStatus" style="margin:0 0 6px"></p><div class="readout" id="iRO"></div><div id="iScore" style="margin-top:8px"></div><div id="iEns" style="margin-top:8px"></div></div>
     <div class="row"><div class="lab">Colour by</div><div class="seg" id="iMode"><button data-v="look" aria-pressed="true">Glow</button><button data-v="origin" aria-pressed="false">Origin</button><button data-v="heat" aria-pressed="false">Heat</button><button data-v="fate" aria-pressed="false">Fate</button></div>
       <div id="iLegend" class="note"></div>
-      <div class="chips" style="margin-top:8px"><button class="chip" id="iSmooth" aria-pressed="true">Smooth surface</button><button class="chip" id="iHaze" aria-pressed="true">Glowing vapour</button><button class="chip" id="iCut" aria-pressed="false">Cut in half</button><button class="chip" id="iLabels" aria-pressed="true">Labels</button><button class="chip" id="iTop">View from above</button></div></div>
+      <div class="chips" style="margin-top:8px"><button class="chip" id="iSmooth" aria-pressed="false">Smooth surface</button><button class="chip" id="iHaze" aria-pressed="true">Glowing vapour</button><button class="chip" id="iCut" aria-pressed="false">Cut in half</button><button class="chip" id="iLabels" aria-pressed="true">Labels</button><button class="chip" id="iTop">View from above</button></div></div>
     <details id="iAdjust"><summary>Change the collision</summary>
       <div class="row"><div class="lab">Theia's mass <b id="iMiV"></b></div><input type="range" id="iMi" min="0.02" max="0.5" step="0.01" aria-label="Theia mass"></div>
       <div class="row"><div class="lab">Impact angle <b id="iAngV"></b></div><input type="range" id="iAng" min="-40" max="75" step="1" aria-label="Impact angle"></div>
@@ -847,11 +847,16 @@ function startMoon() {
   if (!bodies) { S.moonState = 'skip'; return; }
   S.acc = new LI.Accretion(bodies, st.Mp, st.Rp, { fluid: true }); S.accStats = S.acc.stats(); S.accHist = [];
   S.accInfo = { centre: st.centre, pred: st.Mmoon, Md: st.Md, n0: S.acc.n, disk0: S.acc.disk ? S.acc.disk.M / LI.ML : 0, Rp: st.Rp, mantle: st.theiaMantle };
-  S.moonState = 'run'; S.moonPaused = false; S.accLastUI = 0; S.accT0 = performance.now();
+  S.moonState = 'run'; S.moonPaused = false; S.accLastUI = 0; S.accT0 = performance.now(); S.accPrev = 0;
 }
-const MOON_PACE = 0.03 * 86400; // at most 0.03 days (about 40 minutes) of the month per frame: about a tenth of an orbit at the Roche limit
+// Watchable pace for the Moon gathering itself: about 0.2 days per second just after the impact stage, easing up to
+// 0.6 days per second from day 2, so the first month takes a little over a minute. Real time, not per frame, so a fast
+// screen doesn't race through it.
+const moonRate = days => 0.2 + 0.4 * clamp((days - 0.3) / 1.7, 0, 1);   // simulated days per real second
 function moonStep(now) {
-  const A = S.acc, t0 = performance.now(), budget = innerWidth < 760 ? 8 : 11, end = MOON_DAYS * 86400 / LI.T0, stop = Math.min(end, A.t + MOON_PACE / LI.T0);
+  const A = S.acc, t0 = performance.now(), budget = innerWidth < 760 ? 8 : 11, end = MOON_DAYS * 86400 / LI.T0;
+  const dtr = clamp((now - (S.accPrev || now)) / 1000, 0, 0.1); S.accPrev = now;
+  const stop = Math.min(end, A.t + moonRate(A.t * LI.T0 / 86400) * dtr * 86400 / LI.T0);
   const fin = () => A.t >= end || (!A.disk && A.n <= 1); // with the fluid disk, the month runs in full even with few moonlets
   while (performance.now() - t0 < budget && A.t < stop && !fin()) A.step(A.n > 1 ? 4 : 25);
   if (now - S.accLastUI > 250 || fin()) { const s = S.accStats = A.stats(); S.accLastUI = now; S.accHist.push({ t: s.t, M: s.Mbig, a: s.a, Md: s.Md }); updUI(); }
