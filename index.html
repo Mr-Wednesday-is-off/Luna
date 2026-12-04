@@ -81,6 +81,7 @@ input[type=range]{width:100%;height:30px;accent-color:var(--acc);margin:0}
 .note{font-size:13px;color:var(--mute);line-height:1.45;margin:6px 0 0}
 .readout{display:grid;grid-template-columns:minmax(8.5em,1fr) auto;gap:2px 10px;font-size:14px;padding:10px 12px;border-radius:10px;background:var(--panel2)}
 .readout span:nth-child(even){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+#obRO span:nth-child(even){white-space:normal}
 #iScore .readout span:nth-child(even){text-align:left;white-space:normal}#iChal .chal{border:1px solid rgba(232,145,58,.5);background:rgba(232,145,58,.08);border-radius:12px;padding:10px 12px;margin:0 0 14px}#iChal .readout span:nth-child(even),.chcard .readout span:nth-child(even){text-align:left;white-space:normal}.chcard{border-bottom:1px solid var(--line);padding-bottom:12px}#iEns .readout span:nth-child(even),#iRO span:nth-child(even){white-space:normal}
 .btnrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .btn{min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font-size:14px;padding:4px 10px}
@@ -295,6 +296,10 @@ details[open] summary{margin-bottom:6px}
       <div class="chips" id="cmpDist"><button class="chip" data-d="384400" aria-pressed="true">Average · 384,400 km</button><button class="chip" data-d="356500" aria-pressed="false">Closest · 356,500 km</button><button class="chip" data-d="406700" aria-pressed="false">Farthest · 406,700 km</button></div>
       <div class="btnrow" style="margin-top:8px"><button class="btn" id="radioBtn" style="grid-column:1/-1">Send a radio call from Earth</button></div>
       <p class="note" id="radioStatus">Sends one signal from Earth's surface to the Moon's and back, at the speed of light, with the Earth–Moon distance chosen above. It assumes an instant automatic reply, like a spacecraft's transponder; a person answering would add their own reaction time.</p></div>
+    <div class="row"><div class="lab">Moon clock <span>time runs faster there</span></div>
+      <div class="chips" id="mcFrom"><button class="chip" data-f="day" aria-pressed="true">Synced at midnight today</button><button class="chip" data-f="apollo" aria-pressed="false">Synced at the Apollo 11 landing</button></div>
+      <div class="readout" id="mClock" style="margin-top:8px"><span>Clock on Earth (UTC)</span><span id="mcE">—</span><span>Twin clock on the Moon</span><span id="mcM">—</span><span>Moon clock is ahead by</span><span id="mcD">—</span><span>Navigation error if nobody fixed it</span><span id="mcX" style="white-space:normal">—</span></div>
+      <p class="note">A clock on the Moon gains about <b>56 millionths of a second a day</b> on an identical clock on Earth (NIST, 2024). Two effects pull against each other. Clocks deeper in gravity tick slower, and Earth's surface sits much deeper in gravity than the Moon's, so the Moon's clock speeds ahead. The Moon's speed around Earth slows its clock a little, but gravity wins. That sounds like nothing, but radio navigation measures distance by timing light, and light covers about 17 km in 56 millionths of a second. So a lunar GPS that ignored this would drift by kilometres every day. The White House asked NASA for a plan for a Coordinated Lunar Time by the end of 2026; China is developing its own lunar time system, so who sets the Moon's clock is still being negotiated.</p></div>
     <div class="row"><div class="lab">Moon size relative to its planet</div><div id="ratios"></div>
       <p class="note">Each planet is drawn the same size so you can compare how big its largest moon is next to it. Among the eight planets, our Moon is by far the largest relative to its host. Pluto's Charon is relatively bigger still, so the "unique in the solar system" claim needs the word <em>planets</em>.</p></div>
   </div>
@@ -739,6 +744,16 @@ const PHOTON=(()=>{const c=document.createElement('canvas');c.width=c.height=64;
   for(let i=0;i<9;i++){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,sizeAttenuation:false,opacity:i?0.35*(1-i/9):0.9}));
     const k=i?0.009*(1-i/12):0.014;s.scale.set(k,k,1);grp.add(s);dots.push(s)}
   grp.visible=false;scene.add(grp);return{grp,dots,t0:0,x:PH_A,leg:0,out:true}})();
+// Moon clock: a lunar clock gains 56.02 μs per day on a clock on Earth's geoid (Ashby & Patla 2024, NIST)
+const MC={rate:56.02e-6/86400,from:'day',apollo:Date.UTC(1969,6,20,20,17,40)};
+function mcFmt(t){const d=new Date(t);const p=(n,k=2)=>String(n).padStart(k,'0');return p(d.getUTCHours())+':'+p(d.getUTCMinutes())+':'+p(d.getUTCSeconds())+'.'+p(d.getUTCMilliseconds(),3)}
+function mcTick(){if(!$('#pCompare')?.classList.contains('on'))return;const now=Date.now();
+  const t0=MC.from==='apollo'?MC.apollo:new Date(now).setUTCHours(0,0,0,0);const off=(now-t0)/1000*MC.rate; // seconds
+  $('#mcE').textContent=mcFmt(now);$('#mcM').textContent=mcFmt(now+off*1000);
+  $('#mcD').textContent=off<1e-3?(off*1e6).toFixed(4)+' μs':off.toFixed(7)+' s';
+  const km=off*299792.458;$('#mcX').textContent=km<1000?km.toFixed(2)+' km':Math.round(km).toLocaleString()+' km'+(km>2e5?' (about '+(km/384400).toFixed(2)+'× the distance to the Moon)':'')}
+setInterval(mcTick,90);
+$$('#mcFrom .chip').forEach(b=>b.onclick=()=>{MC.from=b.dataset.f;$$('#mcFrom .chip').forEach(x=>x.setAttribute('aria-pressed',x===b));mcTick()});
 // a single radio call: Earth's surface to the Moon's (outbound), instant automatic reply, and back (return)
 const callX=s=>s<=0?PH_B:s<PH_T?PH_B-(PH_B-PH_A)*s/PH_T:s<2*PH_T?PH_A+(PH_B-PH_A)*(s-PH_T)/PH_T:PH_B;
 function stepCall(now){const P=PHOTON,s=(now-S.call.t0)/1000;
@@ -1105,7 +1120,9 @@ function wireShow(root){root.querySelectorAll('[data-show]').forEach(b=>b.onclic
 function showAct(s){
   if(s.topic)return openTopic(s.topic);
   if(innerWidth<760&&!$('#dock').classList.contains('min'))expandDock(false);
-  if(s.feat){const f=FEATS.find(x=>x.name===s.feat);if(f)select({...f,isSite:false})}
+  if(s.chapter)return setChapter(s.chapter,s.tab);
+  if(s.site){const t=SITES.find(x=>x.name===s.site);if(t)select({...t,isSite:true})}
+  else if(s.feat){const f=FEATS.find(x=>x.name===s.feat);if(f)select({...f,isSite:false})}
   else if(s.go){closeInfo();const b=document.querySelector(`#dock [data-go="${s.go}"]`);if(b)b.click()}
   else if(s.mode!=null){setMode(s.mode);toast(s.mode===2?'Topography: colour shows height':'View changed')}}
 function openTopic(id){const tb=document.querySelector('#tabs [data-pane="pLearn"]');if(tb)tb.click();

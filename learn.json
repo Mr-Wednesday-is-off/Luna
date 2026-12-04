@@ -1,5 +1,5 @@
 {
-  "note": "Long-form 'Learn more' text for feature cards, and the Moon 101 topics. Plain text; each string in 'more' or 'body' is one paragraph. 'show' buttons: feat = select a feature by name, go = near/far/north/south view, mode = map mode (2 = topography). Every number here comes from the linked sources.",
+  "note": "Long-form 'Learn more' text for feature cards, and the Moon 101 topics. Plain text; each string in 'more' or 'body' is one paragraph. 'show' buttons: feat = select a feature by name, go = near/far/north/south view, mode = map mode (2 = topography), site = select a landing site by name, chapter + tab = open another chapter. Every number here comes from the linked sources.",
   "features": {
     "Jackson": {
       "more": [
@@ -282,6 +282,20 @@
         "There are hints of much later, small eruptions. In 2024, three tiny volcanic glass beads from Chang'e 5 were dated to about 123 million years, and features like Ina may be younger still, though that is debated. Today the Moon has no active volcanoes. The small, cold body lost its heat far faster than Earth."
       ],
       "show": [{"label": "The longest-lived lava: Oceanus Procellarum", "feat": "Oceanus Procellarum"}, {"label": "A lava channel: Rima Hadley", "feat": "Rima Hadley"}, {"label": "A lava-tube skylight: Marius Hills", "feat": "Marius Hills skylight"}, {"label": "Maybe very young: Ina", "feat": "Ina"}]
+    },
+    {
+      "id": "rocks",
+      "title": "Moon rocks: what the samples tell us",
+      "body": [
+        "Almost everything we know for certain about the Moon's age comes from a few hundred kilograms of rock. Six Apollo crews brought back 382 kg between 1969 and 1972. Three robotic Soviet Luna landers returned about 0.3 kg in the 1970s. China's Chang'e 5 brought back 1,731 g from Oceanus Procellarum in 2020, and Chang'e 6 brought 1,935 g from the far side in 2024, the first samples ever taken there.",
+        "Four kinds of rock tell most of the story. Pale anorthosite, made almost entirely of one light mineral, floated to the top of the early magma ocean and became the bright highlands. Dark mare basalt is frozen lava from the maria. Breccia is rock that impacts smashed apart and welded back together, so most highland samples are breccias. KREEP is a chemical leftover from the last dregs of the magma ocean, rich in potassium (K), rare-earth elements (REE) and phosphorus (P), and it is concentrated around Procellarum and Imbrium. The oldest crystals found so far, tiny zircons in an Apollo 17 rock, are about 4.46 billion years old.",
+        "In December 1972 geologist-astronaut Harrison Schmitt spotted orange soil on the rim of Shorty crater in the Taurus–Littrow valley. It turned out to be tiny beads of volcanic glass from a lava fountain about 3.6 billion years ago, rich in titanium and zinc. Glass beads like these trapped traces of water from deep inside the Moon, which helped overturn the old idea of a bone-dry Moon.",
+        "The robot missions filled gaps in the timeline. Chang'e 5's lava is about 2.0 billion years old, roughly a billion years younger than anything Apollo found, so the Moon stayed volcanic far longer than expected. Chang'e 6's far-side lava is about 2.8 billion years old, with one fragment about 4.2 billion years old. Dated rocks from known places also calibrate the crater-counting clock that scientists use to estimate the ages of surfaces across the solar system.",
+        "Some Moon rocks may come from Earth. Big Bertha, a 9 kg Apollo 14 rock, contains a small fragment with minerals that look like they formed in conditions typical of Earth's crust about 4 billion years ago. One team argued in 2019 that a big impact blasted it off the early Earth and it landed on the Moon; others think the Moon could have made it, and the question is still open. Large impacts on Earth throughout history should have thrown some rock to the Moon, possibly including from the dinosaur-killing impact 66 million years ago, so the Moon may hold pieces of early Earth that our own planet has since destroyed.",
+        "The samples also hold the best clue to how the Moon formed: their isotopes, chemical fingerprints, are almost identical to Earth's. That puzzle has its own page in the Origin chapter."
+      ],
+      "show": [{"label": "Orange soil: Apollo 17, Taurus–Littrow", "site": "Apollo 17"}, {"label": "Big Bertha: Apollo 14", "site": "Apollo 14"}, {"label": "The youngest lava: Chang'e 5", "site": "Chang'e 5"}, {"label": "The first far-side rocks: Chang'e 6", "site": "Chang'e 6"}, {"label": "How the samples point to Theia: Origin › Evidence", "chapter": "origin", "tab": "evidence"}],
+      "links": [{"label": "LROC: Shorty crater and the orange soil", "url": "https://www.lroc.asu.edu/images/417"}, {"label": "Eos: Apollo may have found an Earth meteorite on the Moon (Big Bertha)", "url": "https://eos.org/articles/apollo-may-have-found-an-earth-meteorite-on-the-moon"}, {"label": "Nature: far-side volcanism 2.8 billion years ago from Chang'e 6 basalts", "url": "https://doi.org/10.1038/s41586-024-08382-0"}, {"label": "Science News: a first look at rocks from the lunar far side", "url": "https://www.sciencenews.org/article/first-look-rocks-lunar-volcanic-mystery"}]
     },
     {
       "id": "magnetism",

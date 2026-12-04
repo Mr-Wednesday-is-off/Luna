@@ -501,7 +501,8 @@ function readout() {
   const earthTxt = eUp ? `${n.earthAA.alt.toFixed(1)}° up in the ${dirName(n.earthAA.az)}, ${Math.round(n.earthFrac * 100)}% lit` : (m.emax < -g.earthR ? 'Never visible from here' : m.visFrac === 0 ? 'Hidden by the terrain all month' : n.earthAA.alt > 0 ? 'Behind the skyline' : 'Below the horizon');
   $('#obRO').innerHTML = `<span>Sun</span><span>${sunTxt}<br><small>${evTxt}</small></span><span>Earth</span><span>${earthTxt}</span>` +
     `<span>Lunar time</span><span>${ltS} <small>(a lunar day lasts 29.5 Earth days)</small></span>` +
-    (m.emax > -g.earthR ? `<span>Earth this month</span><span>stays between ${m.emin.toFixed(1)}° and ${m.emax.toFixed(1)}° high</span>` : '');
+    (m.emax > -g.earthR ? `<span>Earth this month</span><span>stays between ${m.emin.toFixed(1)}° and ${m.emax.toFixed(1)}° high</span>` : '') +
+    (O.skyOpen ? `<span>Open sky</span><span>${Math.round(O.skyOpen * 100)}%<br><small>space radiation about ${(Math.round(1369 * O.skyOpen / 10) * 10).toLocaleString()} μSv a day</small></span>` : '');
   $('#obSpeedV').textContent = O.playing ? SPEEDS.find(s => s[0] === O.speed)[1] : 'paused';
   $('#obPlay').textContent = O.playing ? 'Pause' : 'Play';
   $('#obBarPlay').textContent = O.playing ? '❚❚' : '▶';
@@ -574,12 +575,14 @@ function buildUI() {
     <div class="row"><div class="lab"><b id="obTime"></b><span id="obSpeedV"></span></div>
       <div class="btnrow"><button class="btn pri" id="obPlay">Pause</button><button class="btn" id="obNow">Now</button></div>
       <div class="seg" id="obSpeed" style="margin-top:6px">${SPEEDS.map(([v, t]) => `<button data-v="${v}" aria-pressed="${v === 3600}">${t}</button>`).join('')}</div>
-      <div class="btnrow" style="margin-top:6px"><button class="btn" id="obRise">Next sunrise</button><button class="btn" id="obSet">Next sunset</button><button class="btn" id="obEcl" style="grid-column:1/-1">Next eclipse seen from here</button></div></div>
+      <div class="btnrow" style="margin-top:6px"><button class="btn" id="obRise">Next sunrise</button><button class="btn" id="obSet">Next sunset</button><button class="btn" id="obEcl" style="grid-column:1/-1">Next eclipse seen from here</button><button class="btn" id="obMW" style="grid-column:1/-1">Find the Milky Way</button></div></div>
     <div class="row"><div class="lab">Look at</div><div class="btnrow"><button class="btn" id="obLookE">Earth</button><button class="btn" id="obLookS">Sun</button><button class="btn" id="obCloseE">Earth close-up</button><button class="btn" id="obLookH">Wide view</button></div></div>
+    <div class="row"><div class="lab">Drive <span>the way you're facing</span></div><div class="btnrow" id="obHop"><button class="btn" data-d="100">100 m</button><button class="btn" data-d="1000">1 km</button><button class="btn" data-d="10000">10 km</button><button class="btn" id="obHome" data-d="0" disabled>Back to start</button></div></div>
     <div class="row"><div class="readout" id="obRO"></div></div>
     <div class="row chips"><button class="chip" id="obPathE" aria-pressed="true">Earth's path this month</button><button class="chip" id="obPathS" aria-pressed="true">Sun's path</button><button class="chip" id="obDayStars" aria-pressed="false">Stars in daylight</button><button class="chip" id="obLbl" aria-pressed="true">Labels</button></div>
     <p class="note" id="obExplain"></p>
     <p class="note"><b>Black sky at noon.</b> With no air to scatter sunlight, the sky stays black even when the Sun is up. The stars are still there, but the glare from sunlit ground hides them from eyes and cameras, which is why Apollo photos show none. Turn on "Stars in daylight" to see them anyway.</p>
+    <p class="note"><b>Space radiation.</b> With no air and no global magnetic field, cosmic rays reach the ground. China's Chang'e 4 lander measured about 1,369 microsieverts a day on open ground, roughly 200 times Earth's natural background. The Moon itself blocks half the sky; crater walls and mountains block a little more, so the estimate above scales the dose by how much open sky you can see. It's rough: it leaves out particles splashed back up from the soil. Deep pits that open into lava tubes hide most of the sky, and the shaded parts of one in Mare Tranquillitatis stay near 17 °C all lunar day and night, which is why such pits are studied as shelters.</p>
     <p class="note"><b>A different pole star.</b> The Moon's axis is tilted only 1.5° to its orbit around the Sun, so its north pole points into Draco, not at Polaris. The stars circle that point once a month.</p>
     <p class="note"><b>What's real here.</b> Positions of the Sun, Earth and stars come from the same lunar theory as Tonight's Moon, good to a fraction of a degree. The skyline is computed from <span id="obTerrain">LOLA laser heights</span>: mountains and crater rims are real, but anything smaller than that spacing is smoothed away. The ground around you is 3D, built from those same heights. Craters smaller than about twice that spacing, boulders and the soil's texture are generated to match lunar statistics: they look like what's there, but they aren't a map of it. At night with no Earth in the sky the ground is shown a touch brighter than it would really be, so you can see the skyline. Earth's clouds aren't shown. Stars: the HYG catalogue to magnitude 7.5, about the faintest a dark-adapted eye could see with no air. The Milky Way is NASA's map of the light of stars too faint to draw one by one (Deep Star Maps 2020). The zodiacal light and corona follow a simplified model of published measurements, and the fading from Earth's glare is an estimate of how far your eyes could adapt.</p>
   </div>`;
@@ -601,7 +604,8 @@ function buildUI() {
     O.ms = t - 3 * 36e5; O.ev = null; setSpeed(3600); update(); lookAt({ alt: Math.max(horAt(O.now.sunAA.az), 0) + 6, az: O.now.sunAA.az }, Math.min(O.fov, 70));
     A.ui.toast(`${rise ? 'Sunrise' : 'Sunset'} on ${new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' })}, three hours from now at 1 hour/s`); };
   $('#obRise').onclick = () => sunJump(true); $('#obSet').onclick = () => sunJump(false);
-  $('#obEcl').onclick = nextEclipse;
+  $('#obEcl').onclick = nextEclipse; $('#obMW').onclick = findMilkyWay;
+  $$('#obHop button').forEach(b => b.onclick = () => hop(+b.dataset.d));
   const chip = (id, key) => { const b = $(id); b.onclick = () => { O[key] = !O[key]; b.setAttribute('aria-pressed', O[key]); }; };
   chip('#obPathE', 'showEarthPath'); chip('#obPathS', 'showSunPath'); chip('#obDayStars', 'dayStars'); chip('#obLbl', 'labels');
   const c = A.canvas;
@@ -632,6 +636,91 @@ async function nextEclipse() {
   A.ui.toast('No eclipse visible from this spot in the next few years.');
 }
 
+/* ---------- moving around: hop like a rover ---------- */
+// Load the heights around a spot, recompute the skyline and rebuild the 3D ground. Used on arrival and by every hop.
+async function setSite(lat, lon, tok) {
+  O.lat = lat; O.lon = lon; O.frame = frameAt(lat, lon); O.pathAt = -1e15; O.ev = null;
+  if (!(await loadTerrain(lat, lon, tok))) return false;
+  O.hor = computeHorizon(lat, lon); placeGround();
+  O.g3 = false; groundMesh.visible = true;
+  bake3D(tok);
+  const fine = Object.values(TT).some(v => v);
+  O.terrainNote = REG ? (REG.m_per_px ? `LROC stereo heights at ${REG.m_per_px} m here (${REG.name}), 474 m and 1.9 km farther out` : `LOLA and Kaguya heights at about 474 m here (${REG.name}), and 1.9 km farther out`) : fine ? 'LOLA and Kaguya heights at about 1.9 km' : 'LOLA heights on a grid about 7.6 km apart';
+  // Open sky: the share of the overhead hemisphere not hidden by terrain. Each azimuth slice sees the sky from the
+  // skyline up to the zenith, a solid angle proportional to 1 - sin(skyline).
+  let f = 0; for (let i = 0; i < NAZ; i++) f += 1 - Math.sin(Math.max(0, O.hor.hor[i]) * DEG); O.skyOpen = f / NAZ;   // a skyline below level counts as level: the Moon's own body still hides the lower half
+  const b = O.base, d = b ? greatDist(b.lat, b.lon, lat, lon) : 0;
+  O.name = !b || d < 1 ? (b ? b.name : '') : `${d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(d < 1e4 ? 1 : 0) + ' km'} ${dirName(bearingDeg(b.lat, b.lon, lat, lon))} of ${b.name || 'where you started'}`;
+  $('#obTerrain').textContent = O.terrainNote;
+  $('#obWhere').textContent = O.name || 'this spot';
+  $('#obCoords').textContent = `${Math.abs(lat).toFixed(3)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(3)}°${lon >= 0 ? 'E' : 'W'} · elevation ${(O.hor.elev / 1000 >= 0 ? '+' : '−') + Math.abs(O.hor.elev / 1000).toFixed(2)} km`;
+  $('#obHome').disabled = !b || d < 1;
+  return true;
+}
+function greatDist(la1, lo1, la2, lo2) { const a = Math.sin((la2 - la1) * DEG / 2) ** 2 + Math.cos(la1 * DEG) * Math.cos(la2 * DEG) * Math.sin((lo2 - lo1) * DEG / 2) ** 2; return 2 * R_M * Math.asin(Math.min(1, Math.sqrt(a))); }
+function bearingDeg(la1, lo1, la2, lo2) { const f1 = la1 * DEG, f2 = la2 * DEG, dl = (lo2 - lo1) * DEG;
+  return (Math.atan2(Math.sin(dl) * Math.cos(f2), Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl)) / DEG + 360) % 360; }
+async function hop(dist) {
+  if (O.hopping) return; O.hopping = true; const tok = ++loadTok, az = ((O.yaw / DEG) % 360 + 360) % 360;
+  $$('#obHop button').forEach(b => b.disabled = true);
+  try {
+    const p = dist === 0 ? [O.base.lat, O.base.lon] : destPt(O.lat, O.lon, az * DEG, dist);
+    p[0] = clamp(p[0], -89.99, 89.99); p[1] = w180(p[1]);
+    A.ui.toast(dist === 0 ? 'Driving back to where you started…' : `Driving ${dist < 1000 ? dist + ' m' : dist / 1000 + ' km'} ${dirName(az)}…`, 1400);
+    if (!(await setSite(p[0], p[1], tok))) return;
+    update(); readout(); O.redraw = (O.redraw || 0) + 1;
+    if (A.onMove) A.onMove(O.lat, O.lon);
+  } finally { O.hopping = false; $$('#obHop button').forEach(b => b.disabled = false); $('#obHome').disabled = !O.base || greatDist(O.base.lat, O.base.lon, O.lat, O.lon) < 1; }
+}
+
+/* ---------- find the Milky Way ---------- */
+// Points along the galactic plane, weighted roughly by how bright that stretch of the Milky Way looks: the core
+// (Sagittarius to Scorpius) brightest, then Cygnus and Carina, the anticentre (Auriga) faintest.
+const MW_PTS = (() => { const aG = 192.85948 * DEG, dG = 27.12825 * DEG, lN = 122.93192 * DEG, out = [];
+  for (let l = 0; l < 360; l += 10) { const L = lN - l * DEG, de = Math.asin(Math.cos(dG) * Math.cos(L)), ra = aG + Math.atan2(Math.sin(L), -Math.sin(dG) * Math.cos(L)), dl = w180(l);
+    out.push({ l, p: eqToEcl0(ra / DEG, de / DEG), w: 0.2 + 1.2 * Math.exp(-(((dl + 10) / 35) ** 2)) + 0.35 * Math.exp(-(((l - 80) / 20) ** 2)) + 0.3 * Math.exp(-(((l - 287) / 20) ** 2)) }); }
+  return out; })();
+function starCols(g, ms) {   // J2000 ecliptic -> local, as in update()
+  const yrs = (ms - Date.UTC(2000, 0, 1, 12)) / 3.15576e10, pr = 50.29 / 3600 * yrs * DEG, cp = Math.cos(pr), sp = Math.sin(pr);
+  return [[cp, sp, 0], [-sp, cp, 0], [0, 0, 1]].map(v => toLocal(g.sel(v), O.frame));
+}
+function sunCoreSep(ms) {   // angle between the Sun and the galactic centre, as seen from the Moon
+  const g = geom(ms), C = starCols(g, ms), p = O.galC, v = [0, 1, 2].map(i => C[0][i] * p[0] + C[1][i] * p[1] + C[2][i] * p[2]);
+  return Math.acos(clamp(dot(norm(v), toLocal(g.sun, O.frame)), -1, 1)) / DEG;
+}
+function mwScore(ms) {
+  const F = O.frame, g = topo(geom(ms)), sun = altAz(toLocal(g.sun, F)), earth = altAz(toLocal(g.earth, F));
+  const dark = clamp((horAt(sun.az) - sun.alt - 6) / 12, 0, 1); if (!dark) return { s: 0 };
+  const eUp = clamp((earth.alt - horAt(earth.az) + g.earthR) / (2 * g.earthR), 0, 1), eGlare = (1 - dot(g.sun, g.earth)) / 2 * eUp;
+  const C = starCols(g, ms);
+  let s = 0, core = null;
+  for (const m of MW_PTS) { const v = [C[0][0] * m.p[0] + C[1][0] * m.p[1] + C[2][0] * m.p[2], C[0][1] * m.p[0] + C[1][1] * m.p[1] + C[2][1] * m.p[2], C[0][2] * m.p[0] + C[1][2] * m.p[1] + C[2][2] * m.p[2]];
+    const aa = altAz(v), up = clamp((aa.alt - horAt(aa.az) - 3) / 25, 0, 1); s += m.w * up; if (m.l === 0) core = aa; }
+  return { s: s * dark * (1 - 0.5 * eGlare), core, eGlare };
+}
+async function findMilkyWay() {
+  if (O.mwBusy) return; O.mwBusy = true; A.ui.toast('Searching the next year for the best Milky Way night here…', 1500);
+  await new Promise(r => setTimeout(r, 60));   // let the message paint before the search
+  try { mwSearch(); } finally { O.mwBusy = false; }
+}
+function mwSearch() {
+  const t0 = O.ms, step = 8 * 36e5, N = Math.round(380 * 24 / 8), sc = new Float32Array(N); let best = 0;
+  for (let k = 0; k < N; k++) { sc[k] = mwScore(t0 + k * step).s; if (sc[k] > best) best = sc[k]; }
+  if (best < 0.3) { A.ui.toast('The Milky Way never gets clear of the terrain here in the next year. Try a spot with a wider view.', 5000); return; }
+  let k = 0; while (sc[k] < 0.85 * best) k++;           // the first night that's nearly as good as the best of the year
+  while (k + 1 < N && sc[k + 1] > sc[k]) k++;            // climb to the top of that night
+  let bt = t0 + k * step, bs = sc[k];
+  for (let m = -8; m <= 8; m++) { const t = t0 + k * step + m * 36e5, v = mwScore(t).s; if (v > bs) { bs = v; bt = t; } }
+  const t1 = bt; for (let m = -4; m <= 4; m++) { const t = t1 + m * 15 * 6e4, v = mwScore(t).s; if (v > bs) { bs = v; bt = t; } }
+  O.ms = bt; O.ev = null; O.speed = 600; O.playing = true; $$('#obSpeed button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === 600));
+  if (!O.labels) { O.labels = true; $('#obLbl').setAttribute('aria-pressed', true); }
+  update(); const r = mwScore(bt), c = r.core, coreUp = c && c.alt - horAt(c.az) > 5, n = O.now, eUp = n.earthAA.alt > horAt(n.earthAA.az);
+  lookAt(coreUp ? { az: c.az, alt: clamp(c.alt - 12, 12, 34) } : { az: (O.yaw / DEG), alt: 30 }, innerWidth < 760 ? 95 : 90);
+  const when = new Date(bt).toLocaleDateString([], { month: 'short', day: 'numeric', year: new Date(bt).getFullYear() !== new Date(t0).getFullYear() ? 'numeric' : undefined });
+  const days = Math.round((bt - t0) / 864e5);
+  A.ui.toast(`${when}${days > 1 ? ` (${days} days ahead)` : ''}: ${coreUp ? `the Milky Way's bright core is ${Math.round(c.alt)}° up in the ${dirName(c.az)}` : 'the Milky Way is high'} on a dark night. ${eUp ? `Earth is up, ${Math.round(n.earthFrac * 100)}% lit${r.eGlare > 0.4 ? ', so the faintest parts fade a little' : ''}.` : 'Earth is below the horizon: the darkest sky.'}${days > 60 && sunCoreSep(t0) < 70 ? ' Nights sooner than that show only fainter parts of the band, because the Sun is in front of the core this time of year.' : ''} Playing at 10 min/s.`, 8000);
+}
+
 /* ---------- open / close ---------- */
 async function enter(bridge, opts) {
   A = bridge; const tok = ++loadTok;   // leaving, or a newer Stand here, bumps loadTok and cancels this one
@@ -639,16 +728,8 @@ async function enter(bridge, opts) {
   if (!window.Astronomy && bridge.loadScript && !O.astLoading) { O.astLoading = true; bridge.loadScript('astronomy.min.js').then(() => { O.plAt = -1e15; }).catch(() => { O.astLoading = false; }); }
   if (tok !== loadTok) return;
   if (!built) { build(); buildUI(); }
-  O.lat = opts.lat; O.lon = opts.lon; O.name = opts.name || ''; O.ms = opts.ms || Date.now(); O.frame = frameAt(O.lat, O.lon); O.pathAt = -1e15; O.plAt = -1e15; O.ev = null;
-  if (!(await loadTerrain(O.lat, O.lon, tok))) return;   // superseded by a later call
-  O.hor = computeHorizon(O.lat, O.lon); placeGround();
-  O.g3 = false; groundMesh.visible = true;
-  bake3D(tok);
-  const fine = Object.values(TT).some(v => v);
-  O.terrainNote = REG ? (REG.m_per_px ? `LROC stereo heights at ${REG.m_per_px} m here (${REG.name}), 474 m and 1.9 km farther out` : `LOLA and Kaguya heights at about 474 m here (${REG.name}), and 1.9 km farther out`) : fine ? 'LOLA and Kaguya heights at about 1.9 km' : 'LOLA heights on a grid about 7.6 km apart';
-  $('#obTerrain').textContent = O.terrainNote;
-  $('#obWhere').textContent = O.name || 'this spot';
-  $('#obCoords').textContent = `${Math.abs(O.lat).toFixed(2)}°${O.lat >= 0 ? 'N' : 'S'}, ${Math.abs(O.lon).toFixed(2)}°${O.lon >= 0 ? 'E' : 'W'} · elevation ${(O.hor.elev / 1000 >= 0 ? '+' : '−') + Math.abs(O.hor.elev / 1000).toFixed(1)} km (LOLA)`;
+  O.ms = opts.ms || Date.now(); O.plAt = -1e15; O.base = { lat: opts.lat, lon: opts.lon, name: opts.name || '' };
+  if (!(await setSite(opts.lat, opts.lon, tok))) return;   // superseded by a later call
   for (const el of [$('#slabels'), $('#sdock'), $('#obsbar')]) el.style.display = '';
   if (!O.redrawHook) { O.redrawHook = true; for (const ev of ['pointerup', 'click', 'input', 'change', 'keydown']) addEventListener(ev, () => { O.redraw = (O.redraw || 0) + 1; }, true); }
   active = true; update();
@@ -688,6 +769,8 @@ function about() {
   <li><b>Earth's phases.</b> Earth goes through phases opposite to the Moon's: full Earth at lunar midnight on the near side, when Earth is a lunar new Moon.</li>
   <li><b>The night sky.</b> With no air the stars don't twinkle and the sky between them is black. Near-side nights always come with a nearly full Earth overhead, bright enough to light the ground and dim the faintest stars. Far-side nights have no Earth at all: the darkest skies, with the Milky Way's dust lanes, the zodiacal light and the gegenschein.</li>
   <li><b>Your shadow.</b> With the Sun behind you the ground brightens around your shadow's head: the opposition surge, where every grain hides its own shadow. Apollo crews saw it as a glow around their shadows.</li>
+  <li><b>Find the Milky Way.</b> Searches the next year for the night when the Milky Way's bright core stands highest above your skyline in a dark sky, and jumps there.</li>
+  <li><b>Drive.</b> Move 100 m, 1 km or 10 km the way you're facing; the skyline and the 3D ground are rebuilt at each stop.</li>
   <li><b>Dawn without air.</b> For a day or so before sunrise the Sun's corona and the zodiacal light glow above the horizon where it's about to rise.</li></ul>
   <p class="note">Positions: Meeus-style lunar theory, as in Tonight's Moon. Skyline: ${O.terrainNote || 'LOLA heights'}. Eclipse dates and planets: Astronomy Engine. Stars: HYG v4.1 (CC BY-SA 4.0). Milky Way: NASA Goddard SVS, Deep Star Maps 2020. Zodiacal light: after Leinert et al. (1998). The 3D ground uses the measured heights; craters smaller than about twice the data spacing, boulders and soil texture are generated from lunar statistics.</p>`);
 }
