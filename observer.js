@@ -297,7 +297,7 @@ function look() {
 function frame(now) {
   if (!active) return;
   const dt = Math.min(now - lastT, 100); lastT = now;
-  if (O.playing) O.ms += dt / 1000 * O.speed;
+  if (O.playing) O.ms += dt * O.speed; // O.ms is in milliseconds and O.speed is simulated seconds per real second, so real ms × speed = simulated ms
   const key = [O.ms, O.yaw, O.pitch, O.fov, innerWidth, innerHeight, O.showEarthPath, O.showSunPath, O.labels, ($('#sdock') || {}).className, O.redraw].join();
   if (O.playing || key !== O.lastKey || now - O.lastDraw > 1000) {
     O.lastKey = key; O.lastDraw = now; O._vr = null;
