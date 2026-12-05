@@ -41,6 +41,9 @@ function buildDOM() {
   const lab = document.createElement('div'); lab.id = 'ilabels'; lab.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2;display:none'; document.body.insertBefore(lab, $('#labels'));
   lab.innerHTML = ['iEarth', 'iTheia', 'iRoche', 'iClump'].map(id => `<div class="lb" id="${id}"><span></span></div>`).join('');
   const hud = document.createElement('div'); hud.id = 'ihud'; hud.className = 'glass'; hud.style.display = 'none'; document.body.appendChild(hud);
+  // stage 4 overlays: the era banner and the frame around the Moon close-up
+  const dh = document.createElement('div'); dh.id = 'ideepHud'; dh.style.cssText = 'position:fixed;left:50%;top:76px;transform:translateX(-50%);z-index:3;display:none;text-align:center;pointer-events:none;background:rgba(8,12,20,.66);border-radius:12px;padding:8px 16px;max-width:min(560px,86vw)'; document.body.appendChild(dh);
+  const di = document.createElement('div'); di.id = 'ideepInset'; di.style.cssText = 'position:fixed;z-index:3;display:none;pointer-events:none;border:1px solid rgba(160,190,230,.35);border-radius:10px'; di.innerHTML = '<span style="position:absolute;left:0;right:0;bottom:-20px;text-align:center;font-size:12px;color:var(--mute);text-shadow:0 0 4px #000">The Moon, close up</span>'; document.body.appendChild(di);
   const dock = document.createElement('section'); dock.id = 'idock'; dock.className = 'glass'; dock.setAttribute('aria-label', 'Origin controls'); dock.style.display = 'none';
   dock.innerHTML = `<button id="idockToggle" aria-expanded="true">Hide controls</button>
   <div id="itabs" role="tablist">${TABS.map(([k, t], i) => `<button role="tab" aria-selected="${i === 0}" data-it="${k}">${t}</button>`).join('')}</div>
@@ -53,6 +56,9 @@ function buildDOM() {
       <input type="range" id="iTime" min="0" max="1000" step="1" value="0" aria-label="Replay time" disabled></div>
     <div class="row" id="iSpeedRow" hidden><div class="lab"><span>Speed</span><b id="iSpeedV"></b></div>
       <div class="seg" id="iSpeed"><button data-v="1" aria-pressed="true">1×</button><button data-v="2" aria-pressed="false">2×</button><button data-v="4" aria-pressed="false">4×</button><button data-v="fast" aria-pressed="false">Fast-forward</button></div></div>
+    <div class="row" id="iDeepRow" hidden><div class="lab"><span>Deep time</span><b id="iDeepV"></b></div>
+      <input type="range" id="iDeep" min="0" max="1000" step="1" value="0" aria-label="Time since the impact, by era">
+      <div class="chips" id="iEras" style="margin-top:8px"></div></div>
     <div class="row" id="iCentRow" hidden><div class="lab"><span>The first centuries</span><b id="iCentV"></b></div>
       <input type="range" id="iCent" min="0" max="1000" step="1" value="0" aria-label="Time after the impact">
       <canvas id="iChart" style="display:block;width:100%;height:150px;margin-top:8px" role="img" aria-label="Chart of the Moon's mass and distance, and the inner disk's mass, over time"></canvas></div>
@@ -97,7 +103,8 @@ function buildDOM() {
     else if (b.id === 'chRun') start();
     else if (b.id === 'chAdjust') { const a = $('#iAdjust'); if (a) { a.open = true; a.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } } });
   renderChallenges();
-  $('#iCent').oninput = e => { if (!S.cent || !S.cent.ready) return; S.cent.u = e.target.value / 1000; S.cent.play = false; if (S.replay) leaveReplay(); updUI(); };
+  $('#iDeep').oninput = e => { if (!S.deep) return; deepJump(e.target.value / 1000 * LunaDeep.TOTAL); S.deep.play = false; updUI(); };
+  $('#iCent').oninput = e => { if (!S.cent || !S.cent.ready) return; S.deep = null; S.cent.u = e.target.value / 1000; S.cent.play = false; if (S.replay) leaveReplay(); updUI(); };
   $('#iEns').addEventListener('click', ev => { const id = ev.target && ev.target.id; if (id === 'iEnsGo') ensStart(); else if (id === 'iEnsStop') ensFinish(true); else if (id === 'iEnsClear') { S.ensResult = null; updUI(); } });
   $$('#iMode button').forEach(b => b.onclick = () => { S.mode = b.dataset.v; seg('#iMode', S.mode); legend(); S.dirty = true; });
   $('#iCut').onclick = () => { S.cut = !S.cut; $('#iCut').setAttribute('aria-pressed', S.cut); if (S.cut) S.cam.pitch = 1.5; S.dirty = true; };
@@ -520,8 +527,9 @@ function dockOverlap() { const d = $('#idock'); if (!d || d.style.display === 'n
 function project(x, y, z) { const m = VP, cx = m[0] * x + m[4] * y + m[8] * z + m[12], cy = m[1] * x + m[5] * y + m[9] * z + m[13], cw = m[3] * x + m[7] * y + m[11] * z + m[15]; if (cw <= 0) return null; return [(cx / cw * 0.5 + 0.5) * CSS.w, (0.5 - cy / cw * 0.5) * CSS.h]; }
 
 function render() {
-  if (!gl || !R || !sim || !sim.ready || S.tab === 'time') return;
-  camera();
+  if (!gl || !R || !sim || !sim.ready || S.tab === 'time') { const di = $('#ideepInset'); if (di) di.style.display = 'none'; return; }
+  const deep = deepOn() && LunaDeep.isReady();
+  if (deep) deepCamera(); else { camera(); const di = $('#ideepInset'); if (di) di.style.display = 'none'; }
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height);
   gl.clearColor(0.004, 0.005, 0.01, 1); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   // stars
@@ -529,6 +537,7 @@ function render() {
   const rot = VIEW.slice(); rot[12] = rot[13] = rot[14] = 0;
   gl.uniformMatrix4fv(R.star.u.uRot, false, rot); gl.uniformMatrix4fv(R.star.u.uProj, false, PROJ);
   gl.bindVertexArray(R.stars); gl.drawArrays(gl.POINTS, 0, 1400);
+  if (deep) { ['iEarth', 'iTheia', 'iRoche', 'iClump'].forEach(id => placeLabel(id, null)); renderDeep(); return; }
   const smooth = S.smooth && R.fl !== false && !moonOn();
   if (moonOn()) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); }
   else if (smooth) { try { renderSmooth(); } catch (e) { console.error(e); R.fl = false; S.smooth = false; const c = $('#iSmooth'); if (c) c.setAttribute('aria-pressed', 'false'); } }
@@ -736,7 +745,7 @@ async function start(opt) {
   if (!gl) return;
   opt = opt && opt.ens ? opt : null; const tok = S.startTok = (S.startTok || 0) + 1;
   if (!opt) { S.ens = null; S.ensResult = null; S.runInfo = { preset: S.preset, p: { ...S.p }, N: S.N }; }
-  S.run = 'building'; S.imp0 = null; S.paused = false; S.moonPaused = false; S.stats = null; S.snaps = []; S.replay = null; S.playReplay = false; S.bodyC = null; S.hours = -1; S.err = null; S.acc = null; S.accStats = null; S.moonState = 'idle'; S.cent = null; S.accHist = [];
+  S.run = 'building'; S.imp0 = null; S.paused = false; S.moonPaused = false; S.stats = null; S.snaps = []; S.replay = null; S.playReplay = false; S.bodyC = null; S.hours = -1; S.err = null; S.acc = null; S.accStats = null; S.moonState = 'idle'; S.cent = null; S.deep = null; S.accHist = [];
   updUI(); await nextFrame(); await nextFrame(); if (tok !== S.startTok) return;
   try { sim.build({ ...(opt ? S.ens.p : S.p), N: S.N, seed: opt ? opt.seed : 7 }); makeAux(); } catch (e) { console.error(e); S.err = e.message; S.run = 'error'; updUI(); return; }
   S.run = 'relax'; S.spf = 2; S.frames = 0; S.steps = 0; S.lastSync = performance.now(); S.nextSnap = -1e9;
@@ -745,6 +754,7 @@ async function start(opt) {
 }
 function togglePause() {
   if (S.run === 'idle' || S.run === 'error' || S.run === 'lost') { start(); return; }
+  if (S.deep && !S.replay) { if (S.deep.p >= LunaDeep.TOTAL) { S.deep.p = 0; S.deep.play = true; } else S.deep.play = !S.deep.play; updUI(); return; }
   if (S.run === 'done' && S.cent && !S.replay) { if (S.cent.ready && S.cent.u >= 1) S.cent.u = 0; S.cent.play = !S.cent.play; updUI(); return; }
   if (S.run === 'done' && S.moonState === 'run' && !S.replay) { S.moonPaused = !S.moonPaused; updUI(); return; }
   if (S.run === 'done') { if (!S.replay || S.replay.u >= 0.999) scrub(0); S.playReplay = !S.playReplay; updUI(); return; }
@@ -907,9 +917,112 @@ function scrub(u) {
 }
 function leaveReplay() { if (!S.replay) return; S.replay = null; const l = [...S.snaps].reverse().find(s => s.fate); setFate(l ? l.fate : new Uint8Array(sim.N)); }
 
+/* ---------------- stage 4: deep time (deep.js) ---------------- */
+// After the first thousand years the run carries on, era by era, to today. Earth sits at the origin (1 = its radius);
+// the Moon stays in one direction, at the distance the tidal model gives for that time.
+const DM = (() => { const v = [-0.5, -0.866, -0.05], l = Math.hypot(...v); return v.map(x => x / l); })(), MOON_RE = 0.2727;   // gibbous from Earth
+function deepOn() { return !!(S.deep && !S.replay && window.LunaDeep); }
+function deepDefaultCam() { const port = innerWidth < innerHeight, a = S.deep ? moonDist(LunaDeep.timeAt(S.deep.p)) : 5; S.cam = { yaw: Math.atan2(-DM[1], -DM[0]) + (port ? 0.22 : 0.32) + (port ? 0.35 : 0.5) * clamp((16 - a) / 10, 0, 1), pitch: 0.16, dist: port ? 6.4 : 4.6 }; }
+function deepStart() {
+  if (!window.LunaDeep || !gl) return;
+  LunaDeep.init(gl, prog, R.quad); LunaDeep.load().then(() => updUI());
+  const ph = S.cent && S.cent.ph; S.deep = { p: 0, play: true, spin: 0, a0: ph && ph.af > 1 ? ph.af : 4, imp: [], nextImp: 0, last: -1, fade: performance.now() };
+  S.userCam = false; deepDefaultCam();   // a new scene: start from its own framing
+  buildEras(); updUI();
+}
+function buildEras() {
+  const box = $('#iEras'); if (!box || box.dataset.built) return; box.dataset.built = 1;
+  box.innerHTML = LunaDeep.ERAS.map((e, i) => `<button class="chip" data-era="${i}" aria-pressed="false">${e[1]}</button>`).join('');
+  $$('#iEras .chip').forEach(b => b.onclick = () => { if (!S.deep) return; deepJump(LunaDeep.STARTS[+b.dataset.era] + 0.01); S.deep.play = true; updUI(); });
+}
+function deepJump(p) { const D = S.deep; D.p = clamp(p, 0, LunaDeep.TOTAL); D.imp = []; D.last = -1; D.chicx = 0; }   // no impact flashes for skipped time
+function deepTides() { return LunaDeep.tides; }
+function moonDist(T) { // Earth radii: continue from where stage 3 left the Moon, along the Orbit chapter's tidal history
+  const td = deepTides(), g = -(LunaDeep.AGE - T) / 1e9, a0 = S.deep.a0;
+  const A = t => td ? td.distAt(t) / 6.371e3 : 4 + 56.3 * Math.pow(clamp((t + 4.5) / 4.5, 0, 1), 0.33);
+  const k = Math.pow(a0, 6.5) + Math.max(0, Math.pow(A(g), 6.5) - Math.pow(A(-4.5 + 1e-6), 6.5));
+  return Math.pow(k, 1 / 6.5);
+}
+function deepCamera() {
+  const c = S.cam, cp = Math.cos(c.pitch), e = [c.dist * cp * Math.cos(c.yaw), c.dist * cp * Math.sin(c.yaw), c.dist * Math.sin(c.pitch)];
+  const up = [-Math.sin(c.pitch) * Math.cos(c.yaw), -Math.sin(c.pitch) * Math.sin(c.yaw), Math.cos(c.pitch)];
+  // aim between Earth and the Moon when the Moon is ahead, so both stay in the picture
+  const a = S.deep ? moonDist(LunaDeep.timeAt(S.deep.p)) : 60, m = DM.map((v, i) => v * a - e[i]), ml = Math.hypot(...m), dMo = m.map(v => v / ml);
+  const en = e.map(v => -v / c.dist), ahead = en[0] * dMo[0] + en[1] * dMo[1] + en[2] * dMo[2];
+  const w = (innerWidth < innerHeight ? 0.06 : 0.62) * clamp(ahead * 1.6, 0, 1) * clamp((c.dist - 1.4) / 1.5, 0, 1) * clamp(14 / c.dist, 0, 1);
+  let d = [en[0] + w * dMo[0], en[1] + w * dMo[1], en[2] + w * dMo[2]]; const dl = Math.hypot(...d); d = d.map(v => v / dl);
+  VIEW = lookAt(e, [e[0] + d[0], e[1] + d[1], e[2] + d[2]], up);
+  const W = CSS.w, H = CSS.h, dockH = dockOverlap(), shift = 2 * ((64 - dockH) / 2) / H * -1;
+  PROJ = persp(40 * Math.PI / 180, W / H, 0.01, 2000, shift);
+  const dk = $('#idock'), dr = dk && dk.style.display !== 'none' && W >= 760 && !dk.classList.contains('min') ? dk.getBoundingClientRect().right : 0; PROJ[8] = -dr / W;   // centre the view in the space right of the dock
+  VP = mul(PROJ, VIEW); S.deepEye = e;
+}
+function inv4(m) { // general 4x4 inverse (column-major)
+  const a = m, o = new Float32Array(16);
+  const b00 = a[0] * a[5] - a[1] * a[4], b01 = a[0] * a[6] - a[2] * a[4], b02 = a[0] * a[7] - a[3] * a[4], b03 = a[1] * a[6] - a[2] * a[5], b04 = a[1] * a[7] - a[3] * a[5], b05 = a[2] * a[7] - a[3] * a[6];
+  const b06 = a[8] * a[13] - a[9] * a[12], b07 = a[8] * a[14] - a[10] * a[12], b08 = a[8] * a[15] - a[11] * a[12], b09 = a[9] * a[14] - a[10] * a[13], b10 = a[9] * a[15] - a[11] * a[13], b11 = a[10] * a[15] - a[11] * a[14];
+  const det = 1 / (b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06);
+  o[0] = (a[5] * b11 - a[6] * b10 + a[7] * b09) * det; o[1] = (a[2] * b10 - a[1] * b11 - a[3] * b09) * det; o[2] = (a[13] * b05 - a[14] * b04 + a[15] * b03) * det; o[3] = (a[10] * b04 - a[9] * b05 - a[11] * b03) * det;
+  o[4] = (a[6] * b08 - a[4] * b11 - a[7] * b07) * det; o[5] = (a[0] * b11 - a[2] * b08 + a[3] * b07) * det; o[6] = (a[14] * b02 - a[12] * b05 - a[15] * b01) * det; o[7] = (a[8] * b05 - a[10] * b02 + a[11] * b01) * det;
+  o[8] = (a[4] * b10 - a[5] * b08 + a[7] * b06) * det; o[9] = (a[1] * b08 - a[0] * b10 - a[3] * b06) * det; o[10] = (a[12] * b04 - a[13] * b02 + a[15] * b00) * det; o[11] = (a[9] * b02 - a[8] * b04 - a[11] * b00) * det;
+  o[12] = (a[5] * b07 - a[4] * b09 - a[6] * b06) * det; o[13] = (a[0] * b09 - a[1] * b07 + a[2] * b06) * det; o[14] = (a[13] * b01 - a[12] * b03 - a[14] * b00) * det; o[15] = (a[8] * b03 - a[9] * b01 + a[10] * b00) * det;
+  return o;
+}
+// advance deep time: playback, Earth's spin (shown slowed right down, faster when the day was shorter) and impacts
+function deepStep(dt) {
+  const D = S.deep, sp = S.speed === 'fast' ? 8 : (+S.speed || 1);
+  if (D.play) { D.p = Math.min(LunaDeep.TOTAL, D.p + dt * sp); if (D.p >= LunaDeep.TOTAL) D.play = false; }
+  const T = LunaDeep.timeAt(D.p), a = moonDist(T), td = deepTides(), dayH = td ? td.dayHours(a * 6371) : 24;
+  D.spin += dt * 2 * Math.PI / (14 * clamp(dayH / 24, 0.2, 1.2));
+  // while the Moon is close it would hide behind Earth from the usual viewpoint, so swing the camera round a little
+  if (!S.userCam) { const port = innerWidth < innerHeight, want = Math.atan2(-DM[1], -DM[0]) + (port ? 0.22 : 0.32) + (port ? 0.35 : 0.5) * clamp((16 - a) / 10, 0, 1);
+    S.cam.yaw += (want - S.cam.yaw) * Math.min(1, dt * 1.2); }
+  D.imp.forEach(m => m[3] += dt); D.imp = D.imp.filter(m => m[3] < 5);
+  const k = LunaDeep.params(T);
+  if (D.play && k.bomb > 0 && performance.now() > D.nextImp) { const z = Math.random() * 2 - 1, ph = Math.random() * 2 * Math.PI, r = Math.sqrt(1 - z * z);
+    D.imp.push([r * Math.cos(ph), r * Math.sin(ph), z, 0]); if (D.imp.length > 4) D.imp.shift(); D.nextImp = performance.now() + (600 + Math.random() * 2400) / (k.bomb * sp); }
+  // the dinosaur-killer: 66 million years ago, Chicxulub (21.3 N, 89.5 W)
+  const gNow = (LunaDeep.AGE - T) / 1e9, gPrev = D.last >= 0 ? D.last : gNow;
+  if (gPrev > 0.066 && gNow <= 0.066) { const la = 21.3 * Math.PI / 180, lo = -89.5 * Math.PI / 180; D.imp.push([Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la), 0]); if (D.imp.length > 4) D.imp.shift(); D.chicx = performance.now(); }
+  D.last = gNow;
+}
+function renderDeep() {
+  const D = S.deep, T = LunaDeep.timeAt(D.p), a = moonDist(T), moon = DM.map(v => v * a), now = performance.now() / 1000;
+  const o = { inv: inv4(VP), eye: S.deepEye, sun: SUN, moon, moonR: MOON_RE, pix: (40 * Math.PI / 180) / canvas.height, time: now, spin: D.spin, dM: DM, T, imp: D.imp };
+  if (!LunaDeep.render(o)) return;
+  // the Moon close up, as seen from Earth, in a corner
+  const dpr = canvas.width / CSS.w, port = CSS.w < CSS.h, sz = Math.round(clamp(Math.min(CSS.w, CSS.h) * (port ? 0.26 : 0.2), 90, 170)), hb = $('#ideepHud').getBoundingClientRect(), top = port ? Math.max(80, hb.bottom + 10) : 80, x = CSS.w - sz - (port ? 10 : 16);
+  const el = $('#ideepInset'); el.style.cssText += `;display:block;left:${x}px;top:${top}px;width:${sz}px;height:${sz}px`;
+  const eyeI = moon.map((v, i) => v - DM[i] * MOON_RE * 3.4), VI = lookAt(eyeI, moon, [0, 0, 1]), PI_ = persp(40 * Math.PI / 180, 1, 0.001, 20, 0);
+  const vx = Math.round(x * dpr), vy = Math.round(canvas.height - (top + sz) * dpr), vs = Math.round(sz * dpr);
+  gl.enable(gl.SCISSOR_TEST); gl.scissor(vx, vy, vs, vs); gl.viewport(vx, vy, vs, vs); gl.clearColor(0.006, 0.008, 0.016, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  LunaDeep.render({ ...o, inv: inv4(mul(PI_, VI)), eye: eyeI, pix: (40 * Math.PI / 180) / vs, onlyMoon: true });
+  gl.disable(gl.SCISSOR_TEST); gl.viewport(0, 0, canvas.width, canvas.height);
+}
+function deepInfo() {
+  const D = S.deep, T = LunaDeep.timeAt(D.p), a = moonDist(T), td = deepTides(), i = LunaDeep.eraAt(T), e = LunaDeep.ERAS[i], g = (LunaDeep.AGE - T) / 1e9;
+  const ago = g < 0.0005 ? 'today' : g >= 1 ? `${fmt(g, 2)} billion years ago` : g >= 0.001 ? `${fmt(g * 1000, 0)} million years ago` : `${fmt(g * 1e6, 0)} thousand years ago`;
+  const since = T < 1e6 ? `${fmt(T / 1e3, 0)} thousand years after the impact` : T < 1e9 ? `${fmt(T / 1e6, 0)} million years after the impact` : `${fmt(T / 1e9, 2)} billion years after the impact`;
+  return { T, a, g, i, e, ago, since, dayH: td ? td.dayHours(a * 6371) : NaN, monD: td ? td.monthDays(a * 6371) : NaN, done: D.p >= LunaDeep.TOTAL };
+}
+function deepUI() {
+  const row = $('#iDeepRow'), hudEl = $('#ideepHud'), inset = $('#ideepInset'), on = deepOn();
+  if (row) row.hidden = !S.deep; if (hudEl) hudEl.style.display = on && S.tab !== 'time' ? '' : 'none'; if (inset && !on) inset.style.display = 'none';
+  if (!S.deep) return null;
+  const di = deepInfo();
+  $('#iDeepV').textContent = di.done ? 'today' : di.ago; $('#iDeep').value = Math.round(S.deep.p / LunaDeep.TOTAL * 1000);
+  $$('#iEras .chip').forEach(b => b.setAttribute('aria-pressed', +b.dataset.era === di.i));
+  const chic = S.deep.chicx && performance.now() - S.deep.chicx < 6000;
+  const h = `<b style="font-size:16px">${di.done ? 'Today' : di.e[0]}</b><br><span style="color:var(--mute);font-size:13px">${di.done ? '4.5 billion years after the impact' : di.ago}${chic ? ' · <b style="color:#ffb27a">Chicxulub impact: the dinosaurs die out</b>' : ''}</span><br><span style="font-size:12.5px;color:var(--mute)">Day ${Number.isFinite(di.dayH) ? fmt(di.dayH, 1) + ' h' : '–'} · Moon ${fmt(Math.round(di.a * 6371 / 100) * 100)} km (${fmt(di.a, 1)} Earth radii)</span>`;
+  if (hudEl.dataset.h !== h) { hudEl.innerHTML = h; hudEl.dataset.h = h; }
+  return di;
+}
+
 /* ---------------- readouts ---------------- */
 function speedUI() {
-  const row = $('#iSpeedRow'); if (!row) return; const on = !!(S.acc && S.moonState === 'run' && !S.replay); row.hidden = !on; if (!on) return;
+  const row = $('#iSpeedRow'); if (!row) return; const on = !!(S.acc && S.moonState === 'run' && !S.replay) || deepOn(); row.hidden = !on; if (!on) return;
+  if (deepOn()) { const sp = S.speed === 'fast' ? 8 : (+S.speed || 1), left = (LunaDeep.TOTAL - S.deep.p) / sp;
+    $('#iSpeedV').textContent = left > 1 ? `today in ${left > 90 ? Math.round(left / 60) + ' min' : Math.round(left) + ' s'}` : 'reached today'; return; }
   const d = S.acc.t * LI.T0 / 86400, r = moonRate(d), left = Math.max(0, MOON_DAYS - d) / r;
   $('#iSpeedV').textContent = (S.speed === 'fast' ? `${fmt(r, 1)} days per second` : `${fmt(r * 24, 2)} hours per second`) + (left > 5 ? ` · month done in ${left > 90 ? Math.round(left / 60) + ' min' : Math.round(left) + ' s'}` : '');
 }
@@ -918,7 +1031,7 @@ function updUI() {
   const run = S.run, st = S.ens ? S.ens.saved.stats : curStats(), h = S.replay ? S.replay.h : S.hours;
   const eh = ensHTML(); if ($('#iEns').dataset.h !== eh) { $('#iEns').innerHTML = eh; $('#iEns').dataset.h = eh; }
   const btn = $('#iRun');
-  btn.textContent = run === 'done' && S.cent && !S.replay ? (!S.cent.ready ? (S.cent.play ? 'Working… (tap to hold)' : 'Working… (held)') : S.cent.play ? 'Pause' : S.cent.u >= 1 ? 'Play again' : 'Play') : run === 'done' && S.moonState === 'run' && !S.replay ? (S.moonPaused ? 'Resume' : 'Pause') : run === 'done' ? (S.playReplay ? 'Pause replay' : 'Play replay') : (run === 'run' || run === 'relax') ? (S.paused ? (S.replay ? 'Play' : 'Resume') : 'Pause') : 'Run';
+  btn.textContent = S.deep && !S.replay ? (S.deep.play ? 'Pause' : S.deep.p >= LunaDeep.TOTAL ? 'Play deep time again' : 'Play') : run === 'done' && S.cent && !S.replay ? (!S.cent.ready ? (S.cent.play ? 'Working… (tap to hold)' : 'Working… (held)') : S.cent.play ? 'Pause' : S.cent.u >= 1 ? 'Play again' : 'Play') : run === 'done' && S.moonState === 'run' && !S.replay ? (S.moonPaused ? 'Resume' : 'Pause') : run === 'done' ? (S.playReplay ? 'Pause replay' : 'Play replay') : (run === 'run' || run === 'relax') ? (S.paused ? (S.replay ? 'Play' : 'Resume') : 'Pause') : 'Run';
   btn.disabled = run === 'building';
   const tl = $('#iTime'); tl.disabled = S.snaps.length < 2;
   if (!S.replay && S.snaps.length > 1) tl.value = 1000;
@@ -961,10 +1074,22 @@ function updUI() {
   }
   if (ci && ci.ph.mf > 0 && (ci.end || ci.yr >= ci.ph.t99 / LI.YR) && !S.ens)
     status += ` <br><b>What happens next.</b> The Moon keeps spiralling outward, pushed by the tides it raises on Earth, while Earth's day lengthens from a few hours toward 24. Today it's 60 Earth radii away and still leaving at 3.8 cm a year, but it will never escape: the drift stops when Earth's day has slowed to match the month. <button class="btn" id="iDrift" style="margin-top:6px">Watch it drift out to today →</button>`;
+  const di = deepUI();
+  if (di && !S.ens) status = di.done
+    ? `<b>Everything has settled.</b> 4.5 billion years after the impact the Moon is ${fmt(Math.round(di.a * 6371 / 100) * 100)} km away and still drifting out by about 3.8 cm a year, and a day lasts ${fmt(di.dayH, 1)} hours. The scene keeps running: drag to look around, scroll or pinch to zoom out and see the Moon's whole orbit. <button class="btn" id="iDrift" style="margin-top:8px;width:100%">Watch the Moon's drift in the Orbit chapter →</button>`
+    : `<b>${di.e[0]}.</b> ${di.e[6]}` + (LunaDeep.isReady() ? '' : ' <i>(loading maps…)</i>');
   if (S.ens) status = `Error-bar check, repeat ${S.ens.i + 1} of ${S.ens.seeds.length}: ${run === 'building' || run === 'relax' ? 'settling the planets' : h < 0 ? 'approaching' : `${fmt(h, 1)} of ${S.tEnd} hours`}…${S.paused ? ' Paused.' : ''}`;
   if ($('#iStatus').dataset.h !== status) { $('#iStatus').innerHTML = status; $('#iStatus').dataset.h = status;
     const dr = $('#iDrift'); if (dr) dr.onclick = async () => { if (window.setChapter) { await window.setChapter('orbit', 'drift'); if (window.LunaOrbit && LunaOrbit.playDrift) LunaOrbit.playDrift(); } }; }
-  if (ci) { const mr = []; const tm = (k, v) => mr.push(`<span>${k}</span><span>${v}</span>`);
+  if (di) { const mr = [], k = LunaDeep.params(di.T); const tm = (a, v) => mr.push(`<span>${a}</span><span>${v}</span>`);
+    tm('When', di.done ? 'today' : di.ago); tm('Since the impact', di.done ? '4.5 billion years' : di.since.replace(' after the impact', ''));
+    tm('Earth\'s day', Number.isFinite(di.dayH) ? `${fmt(di.dayH, 1)} hours` : '–'); tm('Month', Number.isFinite(di.monD) ? `${fmt(di.monD, 1)} days` : '–');
+    tm('The Moon', `${fmt(Math.round(di.a * 6371 / 100) * 100)} km (${fmt(di.a, 1)} Earth radii)`);
+    tm('Dry land', k.ocean < 0.5 ? 'no oceans yet' : `about ${fmt(100 * k.land, 0)}% of the surface`);
+    tm('Sun\'s brightness', `${fmt(100 * k.sun, 0)}% of today's`);
+    $('#iRO').innerHTML = mr.join('') + `<span style="grid-column:1/-1;color:var(--dim);margin-top:4px">At ${S.tEnd} hours (end of the impact)</span><span hidden></span>` + rows.join('');
+    $('#iRO').style.display = ''; }
+  else if (ci) { const mr = []; const tm = (k, v) => mr.push(`<span>${k}</span><span>${v}</span>`);
     tm('Time since impact', fmtY(ci.yr));
     tm('The Moon', `${fmt(ci.M, 2)} Moon masses at ${fmt(ci.a, 1)} Earth radii`);
     tm('Came through the inner disk', `${fmt(100 * ci.fd, 0)}%`);
@@ -1000,7 +1125,7 @@ function updUI() {
   chalUI();
 }
 function hud(st, h) {
-  const el = $('#ihud'); if (!el) return;
+  const el = $('#ihud'); if (!el) return; if (deepOn()) { el.style.visibility = 'hidden'; return; }
   const run = S.run;
   let html = '';
   if (run === 'idle') html = '';
@@ -1222,12 +1347,12 @@ function bindPointer() {
   canvas.addEventListener('pointermove', e => {
     if (!P.has(e.pointerId)) return; const p = P.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
     if (P.size === 1) { S.cam.yaw -= dx * 0.006 * Math.sign(Math.cos(S.cam.pitch) || 1); S.cam.pitch = Math.atan2(Math.sin(S.cam.pitch + dy * 0.006), Math.cos(S.cam.pitch + dy * 0.006)); S.userCam = true; S.dirty = true; }
-    else if (P.size === 2) { const [a, b] = [...P.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) S.cam.dist = clamp(S.cam.dist * pinch / d, 1.5, 80); pinch = d; S.userCam = true; S.dirty = true; }
+    else if (P.size === 2) { const [a, b] = [...P.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) S.cam.dist = clamp(S.cam.dist * pinch / d, 1.5, S.deep ? 300 : 80); pinch = d; S.userCam = true; S.dirty = true; }
   });
   const up = e => { P.delete(e.pointerId); pinch = null; };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('lostpointercapture', up);
-  canvas.addEventListener('wheel', e => { e.preventDefault(); S.cam.dist = clamp(S.cam.dist * Math.exp(e.deltaY * 0.0012), 1.5, 80); S.userCam = true; S.dirty = true; }, { passive: false });
-  canvas.addEventListener('dblclick', () => { S.cam = { yaw: -0.55, pitch: 1.0, dist: sim && sim.ready ? fitDist(S.hours > 2 ? 6 : startExtent()) : 12 }; S.userCam = false; S.dirty = true; });
+  canvas.addEventListener('wheel', e => { e.preventDefault(); S.cam.dist = clamp(S.cam.dist * Math.exp(e.deltaY * 0.0012), 1.5, S.deep ? 300 : 80); S.userCam = true; S.dirty = true; }, { passive: false });
+  canvas.addEventListener('dblclick', () => { if (S.deep) { deepDefaultCam(); S.userCam = false; S.dirty = true; return; } S.cam = { yaw: -0.55, pitch: 1.0, dist: sim && sim.ready ? fitDist(S.hours > 2 ? 6 : startExtent()) : 12 }; S.userCam = false; S.dirty = true; });
 }
 
 /* ---------------- loop ---------------- */
@@ -1250,7 +1375,10 @@ function frame(now) {
   if (S.acc && S.moonState === 'run' && !S.moonPaused && !S.replay) moonStep(now);
   if (S.cent && !S.cent.ready) { if (S.cent.c.advance(innerWidth < 760 ? 10 : 14)) { S.cent.ready = true; S.cent.ph = S.cent.c.phases(); S.centUI = 0; updUI(); } }
   else if (S.cent && S.cent.play && !S.replay) { S.cent.u = Math.min(1, S.cent.u + dt / CENT_SECS); if (S.cent.u >= 1) S.cent.play = false; if (now - (S.centUI || 0) > 200 || !S.cent.play) { S.centUI = now; updUI(); } }
-  if (!S.userCam && S.acc && !S.replay) { const ce = centNow(), want = fitVis(ce && ce.moon ? Math.max(4.6, ce.moon.a * 1.2) : 4.6); S.cam.dist += (want - S.cam.dist) * Math.min(1, dt * 0.8); }
+  // when the first thousand years end, carry on into deep time (not during error-bar repeats)
+  if (S.cent && S.cent.ready && !S.cent.play && S.cent.u >= 1 && !S.deep && !S.ens && !S.replay && S.cent.ph && S.cent.ph.mf > 0 && window.LunaDeep) deepStart();
+  if (deepOn()) { deepStep(dt); if (now - (S.deepUI || 0) > 250) { S.deepUI = now; updUI(); } }
+  if (!S.userCam && S.acc && !S.replay && !S.deep) { const ce = centNow(), want = fitVis(ce && ce.moon ? Math.max(4.6, ce.moon.a * 1.2) : 4.6); S.cam.dist += (want - S.cam.dist) * Math.min(1, dt * 0.8); }
   if (!S.userCam && S.run === 'run' && S.hours > 0.3) { const want = fitDist(Math.min(6.5, Math.max(3.2, startExtent() * 0.8) + S.hours * 0.6)); S.cam.dist += (want - S.cam.dist) * Math.min(1, dt * 0.8); }
   if (S.playReplay && S.replay) {
     const h0 = S.snaps[0].h, h1 = S.snaps[S.snaps.length - 1].h, du = dt * 1.6 / Math.max(h1 - h0, 1);
@@ -1273,7 +1401,7 @@ async function open(tab) {
 }
 function close() {
   active = false; cancelAnimationFrame(raf);
-  for (const el of [canvas, c2, $('#ilabels'), $('#idock'), $('#ihud')]) if (el) el.style.display = 'none';
+  for (const el of [canvas, c2, $('#ilabels'), $('#idock'), $('#ihud'), $('#ideepHud'), $('#ideepInset')]) if (el) el.style.display = 'none';
 }
 function about() {
   UI.openInfo(`<h2>Origin</h2><p class="en">How a collision made the Moon</p>
@@ -1281,7 +1409,7 @@ function about() {
   <h3>How the result is read</h3><p>After the collision, each particle's orbit around the new Earth is worked out. If its closest approach clears the planet it belongs to the disk; if it's moving faster than escape speed it is lost; otherwise it falls back. This follows Canup &amp; Asphaug (2001). The Moon that a disk can build comes from the scaling of Ida, Canup &amp; Stewart (1997). The composition gap δf<sub>T</sub> compares how much Earth material is in the disk with how much is in the planet's mantle. Zero means identical, and −100% means the disk is all Theia.</p>
   <h3>Checked against the literature</h3><p>Canonical preset, 4,096 particles, 24 simulated hours:</p><ul><li>The disk peaks near 2 Moon masses 2–4 hours after impact. It ends the day at about 1.1, because low-resolution disks slowly leak inward.</li><li>The disk is about 79% Theia, against 9% for Earth's mantle (δf<sub>T</sub> ≈ −77%).</li><li>Under 1% iron, about 17% vapour, and angular momentum within 2% of today's Earth–Moon value.</li></ul><p>For comparison, published canonical runs give disks that are 70–80% Theia, δf<sub>T</sub> between −90% and −70%, and 10–20% vapour. A Moon-sized moon needs a disk of about 1.3–3 Moon masses, so at this resolution the disk comes out a little light. Six hours in, Earth's settled day comes out at about 5.8 hours.</p><p>The other presets reproduce their papers' main results too. Half-Earths gives a composition gap of about +7%, so disk and planet are nearly identical, but 2.7× today's angular momentum. In the fast-spinning Earth, the disk is almost entirely Earth's own mantle (gap about +4%), and the impactor is mostly vaporised or lost to space.</p>
   <h3>Stage 2: the first month</h3><p>At 24 hours the disk is split in two, following the hybrid model of Salmon &amp; Canup (2012). Material whose orbit would settle beyond the Roche limit becomes a few hundred moonlets in an N-body run: they feel the gravity of Earth and of each other, and merge when they touch (the method of Ida, Canup &amp; Stewart 1997 and Kokubo, Ida &amp; Makino 2000). Material that would settle inside the limit can't hold together, because tides keep shearing clumps apart. It's treated as a hot fluid disk, the glowing ring, that spreads only as fast as it can radiate its heat away from a surface at about 2,000 K (Thompson &amp; Stevenson 1988). The disk pushes on the moonlets through orbital resonances and they push back, so a growing Moon holds the disk inside the limit. Moonlets that stray within 2 Earth radii are torn apart and join the disk.</p><p>With the fluid disk turned off, this engine reproduces the classic N-body result to within about 6% (0.56 against 0.54, 0.50 against 0.53, and 0.88 against 0.90 Moon masses on standard test disks).</p>
-  <h3>Stage 3: the first centuries</h3><p>After a month the model switches to an orbit-averaged version of the same physics, which is fast enough to follow a thousand years. The inner disk drains onto Earth at its inner edge while spreading outward. Once it reaches the Roche limit again, the material that crosses it clumps into moonlets the size Goldreich &amp; Ward (1973) predict. They ride the disk's resonances outward until they reach the Moon. Neighbours closer than about 3½ Hill radii (the zone each body's gravity controls) can't stay apart: they merge, with a chance of about √(radius ÷ Hill radius), or the smaller one is flung a few Hill radii away and the Moon recoils.</p><p>Checked against Salmon &amp; Canup's published runs, the model matches several of their results. The disk spreads back to the Roche limit after several decades. The Moon takes a few hundred years to finish, and 9–46% of it comes through the inner disk (they found 5–65%). It's a little more efficient than their full simulations, putting 43–58% of the disk into the Moon against their 20–50%. It also leaves the Moon closer: about 1.6–1.8 times the Roche limit, against their 2.15. Both differences come from treating close encounters on average rather than one by one. Tides raised on Earth, which push the Moon outward afterwards, aren't included at this stage.</p>
+  <h3>Stage 3: the first centuries</h3><p>After a month the model switches to an orbit-averaged version of the same physics, which is fast enough to follow a thousand years. The inner disk drains onto Earth at its inner edge while spreading outward. Once it reaches the Roche limit again, the material that crosses it clumps into moonlets the size Goldreich &amp; Ward (1973) predict. They ride the disk's resonances outward until they reach the Moon. Neighbours closer than about 3½ Hill radii (the zone each body's gravity controls) can't stay apart: they merge, with a chance of about √(radius ÷ Hill radius), or the smaller one is flung a few Hill radii away and the Moon recoils.</p><h3>Stage 4: deep time</h3><p>When the first thousand years are done the run keeps going, era by era, to today: the magma ocean freezes, steam rains out into a global ocean, continents rise, oxygen arrives, ice comes and goes, plants turn the land green, and the Moon drifts out from a few Earth radii to sixty while its maria flood with lava. The Moon's distance and the length of the day come from the same tidal model as the Orbit chapter. The dates follow the geological record; the shapes of the ancient continents are invented (today's map shrunk and warped), and the colours of oceans, haze and clouds are artistic. VALIDATION §4b has the details.</p><p>Checked against Salmon &amp; Canup's published runs, the model matches several of their results. The disk spreads back to the Roche limit after several decades. The Moon takes a few hundred years to finish, and 9–46% of it comes through the inner disk (they found 5–65%). It's a little more efficient than their full simulations, putting 43–58% of the disk into the Moon against their 20–50%. It also leaves the Moon closer: about 1.6–1.8 times the Roche limit, against their 2.15. Both differences come from treating close encounters on average rather than one by one. Tides raised on Earth, which push the Moon outward afterwards, aren't included at this stage.</p>
   <h3>Challenges</h3><p>The Challenges tab turns the scorecard into six puzzles, from getting a Moon's worth of rock into orbit to matching every property of the real Moon at once. Each is judged on the run's final numbers. The fifth, "Everything at once", is an open research problem: the published collisions that match the Moon's composition leave the Earth–Moon system spinning too fast, and something such as a resonance with the Sun has to drain the excess later (Ćuk &amp; Stewart 2012). Progress is saved in your browser only.</p>
   <h3>Simplifications</h3><ul><li>Single runs are noisy. After a run, "Repeat ×3" reruns the same collision with the particles placed differently and shows the spread.</li><li>4,000–16,000 particles, against 10⁵–10⁸ in research runs. Kegerreis et al. (2022) showed that resolution can change whether a Moon forms directly.</li><li>The Tillotson equation of state handles shocks and compression well but treats vaporisation crudely. Iron is too compressible at core pressures, so the simulated cores are a little small. There's no rock strength, which Denton et al. (2026) found can matter.</li><li>Temperatures shown are the heating from the impact (energy ÷ heat capacity), ignoring melting and vaporisation energy.</li><li>The hydrodynamics covers the first day, the N-body stage the first month, and the orbit-averaged stage the next thousand years. Synestia cooling, Earth's tides and moonlet mergers between separate impacts aren't simulated; the Timescales tab shows them from published models.</li></ul>
   <h3>Sources</h3><ul>

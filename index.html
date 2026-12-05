@@ -270,7 +270,7 @@ details[open] summary{margin-bottom:6px}
       <button class="chip" id="tStars" aria-pressed="true">Stars</button>
       <button class="chip" id="tNight" aria-pressed="false">Light up the night side</button>
     </div>
-    <p class="note">Earthshine (sunlight bounced off Earth onto the Moon's night side) is thousands of times fainter than sunlight; the boost makes it visible. <b>Light up the night side</b> adds an artificial, slightly blue lamp so you can explore the unlit half. Real lunar night is black apart from earthshine. A camera set for the sunlit Moon wouldn't record stars.</p>
+    <p class="note">Earthshine (sunlight bounced off Earth onto the Moon's night side) is thousands of times fainter than sunlight; the boost makes it visible. <b>Light up the night side</b> adds an artificial, slightly blue lamp, low in the north-west of every spot, so the unlit half shows its craters and shadows like ground near sunrise. Real lunar night is black apart from earthshine. A camera set for the sunlit Moon wouldn't record stars.</p>
   </div>
 
   <div class="pane" id="pLayers">
@@ -541,9 +541,14 @@ void main(){
     rad+=earthshine*earthPhase*max(dot(n,normalize(earthDir)),0.0);
     col=alb*rad;
     if(nightLight>0.5){ // artificial lamp for exploring the unlit hemisphere: cool-tinted so it can't be mistaken for sunlight
-      vec3 Lf=normalize(U+0.75*(N-E)); float hs=clamp(0.5+0.75*dot(n,Lf)-0.75*dot(U,Lf),0.15,1.25);
+      // A low lamp, 11 degrees up in the north-west of every spot (the mapmakers' convention), so the night side shows
+      // relief and cast shadows like ground near the terminator. Flat ground gets 1; slopes toward it more, away less.
       float w=1.0-smoothstep(-0.06,0.04,sg);
-      col+=alb*vec3(0.86,0.93,1.08)*(1.15/exposure)*hs*(0.62+0.38*mu)*w;
+      if(w>0.001){
+        vec3 Lf=normalize(U*0.191+0.982*normalize(N-E)); float lam=min(max(dot(n,Lf),0.0)/0.191,3.2);
+        float lsh=shadowsOn>0.5?castShadow(U,E,N,Lf,vUv):1.0;
+        col+=alb*vec3(0.86,0.93,1.08)*(0.8/exposure)*(0.14+0.86*lam*lsh)*w;
+      }
     }
     col=1.0-exp(-col*exposure);
     col=pow(col,vec3(1.0/2.2));
@@ -1381,7 +1386,7 @@ S.chapter='atlas';
 window.LunaUI={openInfo,closeInfo,toast,esc};
 const ATLAS_EL=['#gl','#dock','#labels','#hud','#searchWrap','#scaleNote','#cmpLabels'];
 function loadScript(src){return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=src;sc.onload=res;sc.onerror=rej;document.body.appendChild(sc)})}
-const CHAPTERS={orbit:{api:'LunaOrbit',scripts:['astronomy.min.js','orbit.js'],optional:['astronomy.min.js'],msg:'orbit lab'},origin:{api:'LunaOrigin',scripts:['impact.js','origin.js'],msg:'impact lab'}};
+const CHAPTERS={orbit:{api:'LunaOrbit',scripts:['astronomy.min.js','orbit.js'],optional:['astronomy.min.js'],msg:'orbit lab'},origin:{api:'LunaOrigin',scripts:['impact.js','deep.js','origin.js'],msg:'impact lab'}};
 async function setChapter(c,tab){
   if(S.obs&&window.LunaObs)window.LunaObs.exit();
   if(c===S.chapter&&!tab)return;S.chapter=c;segSet('#chap',c);closeInfo();
