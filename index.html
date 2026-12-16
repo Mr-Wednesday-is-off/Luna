@@ -178,6 +178,87 @@ details[open] summary{margin-bottom:6px}
 }
 @media (prefers-reduced-motion:reduce){#loader{transition:none}#bar i{transition:none}}
 </style>
+<style>
+#missionsButton{background:#183049;color:#c6e5ff;border:1px solid #6098bf7d;border-radius:12px;font-weight:500;padding:0 15px;height:44px}
+@media(max-width:980px){#missionsButton{position:fixed;left:14px;top:66px;height:37px}}
+body.cine #missionsButton{display:none}
+#missions{position:fixed;inset:0;z-index:62;isolation:isolate;overflow:hidden;background:#020305;color:#f6f7fa;--blue:#9bd8ff;--pad:clamp(14px,3.3vw,64px);font:16px/1.45 Jost,system-ui,sans-serif}
+#missions [hidden],#missions[hidden]{display:none!important}
+#missions button,#missions select,#missions input:not([type=range]),#missions a.control{display:inline-flex;justify-content:center;align-items:center;font:500 14px/1.25 Jost,system-ui,sans-serif;min-height:41px;border:1px solid #ffffff38;border-radius:8px;background:#0e121ad6;color:#f9f9fc;padding:8px 14px;cursor:pointer;text-decoration:none}
+#missions :is(button,select,.control):hover{background:#273a49}
+#missions button.prime,#missions button[aria-pressed=true]{background:#b5e2ff;color:#081723;border-color:#b5e2ff}
+#missions input{accent-color:#a7dbff;min-width:0}#missions input[type=range]{margin:0;cursor:pointer;width:100%}
+#missions a{color:var(--blue)}#missions h1,#missions h2,#missions p{margin:0}
+#missions h1{font-size:clamp(30px,4.3vw,74px);font-weight:500;letter-spacing:-.036em;line-height:1.1}
+#missions h2{font-weight:500;font-size:clamp(24px,2.4vw,40px);line-height:1.15;letter-spacing:-.025em}
+#missions p{color:#d0d8e1;max-width:56ch;text-wrap:pretty}#missions small{font-size:13px;color:#afbecb;display:block}
+#missions .rowx{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+#missions .key{font:500 13px/1.5 ui-monospace,monospace;color:var(--blue);text-transform:uppercase;letter-spacing:.13em}
+#missions .expHead{position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:max(18px,env(safe-area-inset-top)) var(--pad) 14px;background:linear-gradient(#0009,transparent);z-index:4}
+.expHead strong{font-size:22px;font-weight:500;letter-spacing:.02em}
+#missions .expHead nav{display:flex;gap:3px;padding:4px;border-radius:12px;background:#0c1119dc;border:1px solid #ffffff2b}
+#missions .expHead nav button{border:0;background:none;color:#c5cfdb;min-height:35px}
+#missions .expHead nav button[aria-pressed=true]{color:#fff;background:#263846;box-shadow:inset 0 0 0 1px #77c6ff55}
+#missions .expHead #leaveExp{background:#0009}
+#view17{position:absolute;inset:0;width:100%;height:100%;touch-action:none;z-index:-2;cursor:grab}
+#flight17::before{content:"";position:absolute;inset:0;background:linear-gradient(#0005,transparent 25%,transparent 54%,#000c 96%);pointer-events:none;z-index:-1}
+#flight17 .deck{position:absolute;bottom:max(23px,env(safe-area-inset-bottom));left:var(--pad);right:var(--pad);display:grid;gap:14px;text-shadow:0 2px 10px #000}
+#flight17 .data{position:absolute;left:var(--pad);top:calc(12px + var(--exp-top));pointer-events:none;text-shadow:0 1px 5px #000}
+#flight17 .data b{font:500 clamp(20px,2vw,30px) ui-monospace,monospace;display:block}
+#flight17 .console{display:flex;gap:16px;align-items:center;border-top:1px solid #fff4;padding-top:15px}
+#flight17 #flightText{font-size:clamp(14px,1.3vw,18px);color:#fff}
+#flight17 #expCue{width:100%;min-width:50px}#flight17 #expGo{flex:none}#flight17 #expLand{flex:none}#flight17 #expClock{white-space:nowrap;font:14px monospace}
+#missions .expPane{height:calc(100% - var(--exp-top));overflow:auto;padding:10px var(--pad) 32px}
+#missions .split{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(320px,1fr);align-items:center;gap:clamp(20px,4vw,70px);min-height:100%;max-width:1650px;margin:auto}
+#missions .group{display:grid;gap:16px;align-content:center}#missions .plot{position:relative;overflow:hidden;border-radius:12px;border:1px solid #ffffff29;background:#0a1119}
+#missions .plot canvas{display:block;width:100%;touch-action:none;cursor:crosshair}
+#missions .factsX{display:grid;grid-template-columns:1fr 1fr;gap:12px;border-block:1px solid #fff3;padding-block:12px}
+#missions .factsX b{display:block;font-weight:500;font-size:19px}
+#missions .pick{width:100%;max-width:100%;text-overflow:ellipsis}
+#missions #expPhoto{max-width:100%;max-height:36vh;object-fit:contain;border-radius:8px;justify-self:start}
+#missions .measureInputs{display:grid;grid-template-columns:3em 1fr 1fr;align-items:center;gap:8px}
+#missions #reliefProfile{width:100%;height:155px;background:#0a1119;border-radius:8px}
+#missions summary{cursor:pointer;color:var(--blue)}#missions details{margin:0}
+#missions .keyline{display:flex;gap:10px;align-items:center;justify-content:space-between}
+#missions .split>div:first-child{align-self:center}
+#missions .plot{max-width:calc(100vh - 174px);margin:auto;width:100%}
+#missions #measurePlot{max-width:none}
+#missions .journey{position:absolute;right:var(--pad);top:calc(var(--exp-top) + 12px);max-width:min(350px,72vw);display:grid;gap:10px;background:#070b10da;padding:15px;border:1px solid #fff3;border-radius:10px}
+#missions #expToast{position:absolute;top:43%;width:100%;text-align:center;text-shadow:0 2px 8px #000;pointer-events:none}
+@media(max-width:790px){
+#missions .expHead{padding-top:max(10px,env(safe-area-inset-top));flex-wrap:wrap;gap:7px;padding-bottom:6px}
+#missions .expHead nav{order:3;width:100%}#missions .expHead nav button{flex:1;padding:6px 3px;font-size:13px}
+#missions .expHead strong{font-size:18px}#missions .expHead #leaveExp{min-height:34px;padding:6px 10px;font-size:13px}
+#flight17 .console{gap:9px;flex-wrap:wrap;padding-top:10px}#flight17 #expCue{order:-1;flex:none}
+#flight17 #expClock{flex:1;text-align:center;font-size:12px}
+#flight17 .deck{gap:9px;bottom:max(14px,env(safe-area-inset-bottom))}
+#missions .split{display:flex;flex-direction:column;align-items:stretch;gap:16px}#missions .plot{max-width:min(100%,51vh)}#missions .group{gap:10px}
+#missions .key{font-size:12px}#missions .journey{top:auto;bottom:18px;left:14px;max-width:none}
+#missions button,#missions .control{padding:8px 10px}
+}
+@media(max-height:520px){#flight17 #flightText,#flight17 .data,#flight17 #leg17{display:none}#missions .expHead strong{display:none}#missions .expHead nav{width:auto;order:0;flex:1}#missions .expHead nav button{flex:auto}#missions .expHead{flex-wrap:nowrap}#missions .journey{top:auto;bottom:10px;max-height:64%;overflow:auto}#flight17 .deck{gap:6px;bottom:8px}}
+body.basicMoon>:not(#missions):not(script){display:none!important}
+
+#flight17 #expClock{flex:none}
+#flight17 #expCue{flex:1;width:auto}
+@media(max-width:790px){#flight17 #expClock{flex:1}#flight17 #expCue{flex:0 0 100%;width:100%;height:20px}}
+@media(max-width:380px){#flight17 #expClock{font-size:11px}#flight17 #expGo,#flight17 #expLand{font-size:13px;padding:6px 8px}.expHead nav button{font-size:12px!important}}
+#missions .journey{max-height:46vh;overflow-y:auto}
+#missions button:disabled{opacity:.5}
+#missions input[type=number]{width:100%}
+#missions #measurePlot>canvas{max-height:55vh;object-fit:fill}
+#missions .expPane select{display:block}
+
+@media(max-width:530px){
+ #top #chap button{padding-inline:7px;font-size:14px}
+ #top #searchWrap{width:clamp(65px,22vw,125px)}
+ #top #tools{gap:4px}
+ #top #appBtn,#top #aboutBtn{padding-inline:8px}
+ #top #missionsButton{font-size:14px;top:62px}
+}
+@media(max-width:370px){#top #appBtn{display:none}#top #chap button{padding-inline:5px}}
+
+</style>
 </head>
 <body>
 <canvas id="gl" aria-label="Interactive 3D Moon. Drag to move, pinch or scroll to zoom, tap a feature for details."></canvas>
@@ -189,7 +270,7 @@ details[open] summary{margin-bottom:6px}
 <header id="top">
   <div id="lgroup"><div id="brand" class="glass"><h1>Luna</h1><p>Lunar atlas built from LRO imagery and LOLA laser altimetry</p></div>
   <div class="seg chapters" id="chap" role="tablist" aria-label="Chapter"><button data-v="atlas" aria-pressed="true">Atlas</button><button data-v="orbit" aria-pressed="false">Orbit</button><button data-v="origin" aria-pressed="false">Origin</button></div></div>
-  <div id="tools">
+  <button id="missionsButton" title="Apollo 17 flight and traverses, south-pole light, terrain profiles">Expeditions</button><div id="tools">
     <div id="searchWrap"><input id="search" type="search" placeholder="Find a crater, sea or landing…" autocomplete="off" aria-label="Search features and landing sites"><div id="results" class="glass" role="listbox"></div></div>
     <button class="iconbtn" id="appBtn" hidden aria-haspopup="dialog" aria-label="Install Luna as an app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg><span>Install app</span></button>
     <button class="iconbtn" id="aboutBtn" aria-label="About the Moon">About</button>
@@ -369,7 +450,7 @@ async function decodeHeights(buf){const bmp=await createImageBitmap(new Blob([bu
 const canvas=$('#gl');
 let renderer;
 try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})}catch(e){}
-if(!renderer||!renderer.capabilities.isWebGL2){msg.textContent='This lab needs WebGL 2, which this browser or device does not provide. Try a recent Chrome, Edge, Firefox or Safari.';bar.parentElement.style.display='none';throw new Error('no webgl2')}
+if(!renderer||!renderer.capabilities.isWebGL2){msg.textContent='This lab needs WebGL 2, which this browser or device does not provide. Try a recent Chrome, Edge, Firefox or Safari.';bar.parentElement.style.display='none';document.body.classList.add('basicMoon')}else{
 renderer.autoClear=false;
 const maxAniso=renderer.capabilities.getMaxAnisotropy();
 let dpr=Math.min(window.devicePixelRatio||1,1.75);
@@ -1155,7 +1236,7 @@ function siteHTML(s){
   ${s.left.length?`<h3>Still on the surface</h3><ul>${s.left.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
   <h3>Photos and records</h3><p class="note" style="margin:0 0 6px">${s.kind==='impact'?'Most crash sites have been found in LRO images as fresh dark or bright scars.':'NASA\'s Lunar Reconnaissance Orbiter has photographed most landing sites from orbit at about 0.5 m per pixel, where hardware, shadows and even footpaths and rover tracks show up.'} These links open outside this page:</p>
   <ul>${s.links.map(l=>`<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a></li>`).join('')}<li><a href="https://www.lroc.asu.edu/" target="_blank" rel="noopener">LROC image archive</a></li></ul>
-  <div class="actions"><button class="btn pri" data-act="stand">Stand here</button><button class="btn" data-act="descend">Fly down</button><button class="btn" data-act="rake">Light it from low sun</button><button class="btn" data-act="tilt">Tilt for a side view</button></div>
+  <div class="actions"><button class="btn pri" data-act="stand">Stand here</button><button class="btn" data-act="descend">Fly down</button>${s.name==='Apollo 17'?'<button class="btn" data-act="exp17">Fly the Apollo 17 expedition</button>':''}<button class="btn" data-act="rake">Light it from low sun</button><button class="btn" data-act="tilt">Tilt for a side view</button></div>
   <p class="note" style="margin-top:12px">The globe's imagery resolves about 1.3–2.7 km, so the hardware itself is far too small to see here.</p>`}
 function act(a,it){
   if(a==='rake'){setMode(0);const cl=Math.cos(it.lat*DEG),dl=Math.acos(Math.min(1,Math.sin(10*DEG)/Math.max(cl,1e-3)))/DEG;setSun(((it.lon+dl+540)%360)-180);
@@ -1163,6 +1244,7 @@ function act(a,it){
   if(a==='topo')setMode(2);
   if(a==='stand')enterObserver(it.lat,it.lon,it.name);
   if(a==='descend')descend(it);
+  if(a==='exp17'&&window.launch17){closeInfo();window.launch17()}
   if(a==='tilt'){const r=it.kind?0.06:Math.max((it.d||20)/R_KM*1.3,0.01);flyTo(it.lat,it.lon,r,{tilt:58*DEG,head:0})}
 }
 function showLocation(lat,lon,inside){
@@ -1400,7 +1482,7 @@ $$('#chap button').forEach(b=>b.onclick=()=>setChapter(b.dataset.v));
 window.setChapter=setChapter; // used by Origin's "watch it drift" button
 
 /* ---------- surface observer (observer.js, loaded on demand) ---------- */
-async function enterObserver(lat,lon,name){
+async function enterObserver(lat,lon,name,msOverride,yaw){
   closeInfo();if(S.cmp!=='off')setCompare('off');
   if(!name){const near=SITES.map(s=>({s,d:angDist(lat,lon,s.lat,s.lon)*R_KM})).sort((a,b)=>a.d-b.d)[0];
     const inside=FEATS.filter(f=>f.d&&angDist(lat,lon,f.lat,f.lon)*R_KM<=f.d/2).sort((a,b)=>a.d-b.d);
@@ -1409,7 +1491,7 @@ async function enterObserver(lat,lon,name){
   catch(e){console.error(e);toast('Could not load the surface view. Check your connection and try again.');return}
   S.obs=true;ATLAS_EL.filter(q=>q!=='#gl').forEach(q=>{const e=$(q);if(e)e.style.display='none'});
   try{await window.LunaObs.enter({renderer,canvas,heightAt:heightAtLL,decodeHeights,ephem:tnEphem,seleno:tnSeleno,earthTex:earthU.map.value,loadScript,onExit:exitObserver,
-      albedoAt:(la,lo)=>clamp(Math.pow(minSample(la,lo).Lm/0.12,0.6),0.4,2.2),ui:{toast,esc,openInfo,closeInfo}},{lat,lon,name,ms:TN.on?TN.ms:Date.now()})}
+      albedoAt:(la,lo)=>clamp(Math.pow(minSample(la,lo).Lm/0.12,0.6),0.4,2.2),ui:{toast,esc,openInfo,closeInfo}},{lat,lon,name,yaw,ms:msOverride??(TN.on?TN.ms:Date.now())})}
   catch(e){console.error(e);toast('Could not open the surface view.');exitObserver();return}
   try{history.replaceState(null,'','#stand')}catch(_){}}
 function exitObserver(){S.obs=false;ATLAS_EL.forEach(q=>{const e=$(q);if(e)e.style.display=''});resize();S.dirty=true;try{history.replaceState(null,'','#atlas')}catch(_){}}
@@ -1622,7 +1704,7 @@ addEventListener('resize',resize);
 let lastT=performance.now(),camMoved=0;
 function frame(now){
   const dt=Math.min(now-lastT,100);lastT=now;
-  if(S.chapter!=='atlas'||S.obs){requestAnimationFrame(frame);return}
+  if(S.chapter!=='atlas'||S.obs||S.expedition){requestAnimationFrame(frame);return}
   if(fly)stepFly(now);
   if(DESC)stepDescent(now);
   if(spin&&!ptrs.size)stepSpin(dt);
@@ -1638,6 +1720,11 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 
+// Expeditions (expeditions.js) pauses the atlas while it's open and can hand over to the surface view
+window.lunarBridge={
+  freeze(v){S.expedition=v;if(v){fly=spin=null;if(DESC)endDescent();closeInfo();if(S.obs)window.LunaObs.exit();if(S.chapter!=='atlas')setChapter('atlas')}else S.dirty=true},
+  async observe(lat,lon,name,ms,yaw){if(!HGT||!earthU.map.value)return false;await enterObserver(lat,lon,name,ms,yaw);return S.obs}
+};
 /* ---------- boot ---------- */
 (async()=>{
   try{
@@ -1657,6 +1744,49 @@ function frame(now){
   }catch(e){console.error(e);msg.textContent='Could not load the lunar maps. Reload to try again.'}
 })();
 }
+}
 </script>
+<section id="missions" hidden aria-label="Luna expeditions">
+<div class="expHead"><strong>Luna <span style="font-weight:400;color:#b4bcc7">/ Expeditions</span></strong>
+<nav aria-label="Expeditions"><button data-exp="flight17">Apollo 17</button><button data-exp="rover17">Traverses</button><button data-exp="polar17">South pole</button><button data-exp="measure17">Measure</button></nav>
+<button id="leaveExp">Back to atlas</button></div>
+<div id="flight17">
+<canvas id="view17" aria-label="Taurus–Littrow flight and surface view. Drag to turn after landing."></canvas>
+<div class="data"><div class="key" id="leg17">Altitude</div><b id="alt17"></b></div>
+<div class="deck">
+<div class="key" id="phase17">Apollo 17 · December 1972</div>
+<h1 id="expTitle">Taurus–Littrow</h1><p id="flightText">Fly between the massifs to the last Apollo landing site.</p>
+<div class="console"><button class="prime" id="expGo">Begin descent</button><input id="expCue" aria-label="Flight progress" type="range" min="0" max="1000" value="0"><span id="expClock"></span><button id="expLand">Touch down</button></div>
+</div>
+<div class="journey" hidden><div class="key" id="loc17"></div><h2 id="stop17"></h2><p id="driveHint">Drag to turn. Hold Drive to follow your heading.</p>
+<div class="rowx"><button id="drive17" class="prime" style="touch-action:none;user-select:none">Drive</button><button id="return17">To lander</button><button id="routes17">Traverses</button><button id="sky17">Sky observer</button><button id="again17">Replay</button></div><small>Illustrative equipment and ground detail below 5 m. The rover shows the final parking location.</small></div>
+</div>
+<div id="rover17" class="expPane" hidden><div class="split">
+<div class="group"><div class="plot"><canvas width="940" height="940" id="evaMap" aria-label="Map of the valley. Tap a numbered station."></canvas></div><small>LROC elevation and imagery · north up · lines connect documented stops and approximate the route.</small></div>
+<div class="group"><div class="key">Apollo 17 · Field journal</div><div class="rowx" id="evas"><button>EVA 1</button><button>EVA 2</button><button>EVA 3</button><button>Equipment</button></div>
+<select id="stops17" class="pick" aria-label="Mission stop"></select>
+<h2 id="stopName"></h2><p id="stopStory"></p>
+<div class="rowx"><button id="visit17" class="prime">Stand here</button><button id="next17">Next stop</button><a id="source17" class="control" target="_blank" rel="noopener">NASA photo</a></div>
+<div id="expImage" hidden><img id="expPhoto" alt=""><small id="expCredit"></small></div>
+<small>Switch among the crew’s three moonwalks. Compare the landscape with <a target="_blank" rel="noopener" href="https://apollojournals.org/alsj/a17/images17.html">Apollo Lunar Surface Journal</a> photos. Positions follow <a target="_blank" rel="noopener" href="https://doi.org/10.1029/2018EA000408">Haase et al.</a></small></div></div></div>
+<div id="polar17" class="expPane" hidden><div class="split">
+<div class="group"><div class="plot"><canvas width="700" height="700" id="polarMap" aria-label="South polar elevation shaded by sunlight. Tap to test a location."></canvas></div><small>Sunlit slopes appear gold. Blue shows shadow at the selected time. Each side spans 190 km.</small></div>
+<div class="group"><div class="key">South pole · Light and shadow</div><h2 id="poleName"></h2>
+<p>Test a landing location against the surrounding ridges. Move through one lunar day to see when the Sun and Earth clear the skyline.</p>
+<div class="rowx" id="poleSites"><button>Shackleton</button><button>Rim</button><button>High ground</button></div>
+<div class="factsX" id="poleResults"></div><div class="keyline"><label id="poleDate" for="poleTime"></label><button id="poleNow">Now</button></div><input id="poleTime" type="range" min="0" max="709" value="0" aria-label="Hours from today">
+<canvas width="710" height="108" id="poleChart" style="width:100%" aria-label="Sun and Earth visibility over the next lunar day"></canvas>
+<small id="poleHint"></small><div class="rowx"><button class="prime" id="poleVisit">Sky observer</button><button id="poleMeasure">Measure here</button></div>
+<small>Parts of <a target="_blank" rel="noopener" href="https://science.nasa.gov/resource/shackleton-craters-illuminated-rim-shadowed-interior/">Shackleton’s floor</a> stay in permanent shadow. This simulation samples 29.5 days on a 1.9 km elevation grid. It cannot establish permanent shadow or landing safety.</small></div></div></div>
+<div id="measure17" class="expPane" hidden><div class="split">
+<div class="group"><div class="plot" id="measurePlot"><canvas id="measureMap" width="1040" height="520" aria-label="Choose two points on the Moon."></canvas></div><div class="rowx"><button id="worldM">Whole Moon</button><button id="valleyM">Apollo 17</button><button id="craterM">Tycho</button><button id="poleM">South pole</button></div>
+<canvas width="960" height="230" id="reliefProfile" aria-label="Elevation in metres along the selected path"></canvas></div>
+<div class="group"><div class="key">Terrain lab</div><h2>Read the relief</h2><p id="measureHelp">Tap two points or enter coordinates. Use positive values for north and east.</p>
+<div class="measureInputs"><span></span><small>Latitude</small><small>Longitude</small><button id="ma">A</button><input aria-label="A latitude" id="maLat" type="number" min="-90" max="90" step="any"><input aria-label="A longitude" id="maLon" type="number" min="-180" max="180" step="any"><button id="mb">B</button><input aria-label="B latitude" id="mbLat" type="number" min="-90" max="90" step="any"><input aria-label="B longitude" id="mbLon" type="number" min="-180" max="180" step="any"></div>
+<div class="factsX" id="measurement"></div><small id="measureInfo"></small><small>Distance follows a great circle. Sight lines join two 1.7 m observers and include lunar curvature. For crater depth, put A and B on opposite rims. Depth uses the average rim height above the lowest sample.</small></div></div></div>
+<div id="expToast" role="status"></div>
+</section>
+<script src="valley.js"></script>
+<script src="expeditions.js"></script>
 </body>
 </html>

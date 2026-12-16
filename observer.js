@@ -412,6 +412,16 @@ function look() {
 function frame(now) {
   if (!active) return;
   const dt = Math.min(now - lastT, 100); lastT = now;
+  // keep the 3D ground smooth: lower the drawing resolution after sustained slow frames, raise it back when there's headroom
+  if (O.g3 && O.playing && !document.hidden) {
+    O.slow = dt > 45 ? (O.slow || 0) + 1 : 0;
+    O.fast = dt < 21 ? (O.fast || 0) + 1 : 0;
+    if (O.slow >= 25 || O.fast >= 160) {
+      const ratio = A.renderer.getPixelRatio(), target = Math.min(O.originalRatio, Math.max(.65, ratio * (O.slow ? .82 : 1.1)));
+      if(Math.abs(target-ratio)>.01) A.renderer.setPixelRatio(target);
+      O.slow=O.fast=0;
+    }
+  }
   if (O.playing) O.ms += dt * O.speed; // O.ms is in milliseconds and O.speed is simulated seconds per real second, so real ms × speed = simulated ms
   const key = [O.ms, O.yaw, O.pitch, O.fov, innerWidth, innerHeight, O.showEarthPath, O.showSunPath, O.labels, ($('#sdock') || {}).className, O.redraw].join();
   if (O.playing || key !== O.lastKey || now - O.lastDraw > 1000) {
@@ -746,7 +756,7 @@ function mwSearch() {
 
 /* ---------- open / close ---------- */
 async function enter(bridge, opts) {
-  A = bridge; const tok = ++loadTok;   // leaving, or a newer Stand here, bumps loadTok and cancels this one
+  A = bridge; if (!active) O.originalRatio = A.renderer.getPixelRatio(); const tok = ++loadTok;   // leaving, or a newer Stand here, bumps loadTok and cancels this one
   if (!STARS) STARS = await (await fetch('stars.json')).json();
   if (!window.Astronomy && bridge.loadScript && !O.astLoading) { O.astLoading = true; bridge.loadScript('astronomy.min.js').then(() => { O.plAt = -1e15; }).catch(() => { O.astLoading = false; }); }
   if (tok !== loadTok) return;
@@ -760,7 +770,7 @@ async function enter(bridge, opts) {
   // too high to fit above the skyline, a chip at the top edge points to it.
   O.toggleDock(innerWidth >= 760); setH();
   const n = O.now, t = n.earthAA.alt > horAt(n.earthAA.az) ? n.earthAA : n.sunAA.alt > horAt(n.sunAA.az) ? n.sunAA : { az: 0, alt: null };
-  frameStart(t.az, t.alt, innerWidth < 760 ? 80 : 70); readout();
+  frameStart(t.az, t.alt, innerWidth < 760 ? 80 : 70); if (Number.isFinite(opts.yaw)) { O.yaw = opts.yaw; O.pitch = 0.045; } readout();
   lastT = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
 }
 // The 3D ground (ground.js): measured heights around you, sampled here, with finer craters and boulders generated on the GPU.
@@ -775,11 +785,11 @@ async function bake3D(tok) {
       sample: (x, z) => { const s = Math.hypot(x, z), p = s < 0.01 ? [lat0, lon0] : destPt(lat0, lon0, Math.atan2(x, -z), s); return [hSmooth(p[0], p[1]) - h0, albAt(p[0], p[1]), resAt(p[0], p[1])]; } });
     if (!ok || tok !== loadTok) return;
     O.g3 = true; O.g3ms = Math.round(performance.now() - t0); groundMesh.visible = false; O.redraw = (O.redraw || 0) + 1;
-  } catch (e) { console.warn('3D ground unavailable:', e); O.g3 = false; groundMesh.visible = true; }
+  } catch (e) { if (tok !== loadTok) return; console.warn('3D ground unavailable:', e); O.g3 = false; groundMesh.visible = true; }
 }
 function exit() {
   loadTok++;   // a "Stand here" still loading should not open after you've left
-  active = false; cancelAnimationFrame(raf); ptrs.clear();
+  active = false; if (A && O.originalRatio) A.renderer.setPixelRatio(O.originalRatio); cancelAnimationFrame(raf); ptrs.clear();
   for (const el of [$('#slabels'), $('#sdock'), $('#obsbar')]) if (el) el.style.display = 'none';
   if (A && A.onExit) A.onExit();
 }

@@ -237,7 +237,7 @@ async function bakeAll(G, opts) {
   U.uDOff.value = cOff.slice(0, 6); U.uROffF.value = rOff.slice(0, 4);
   const Ms = [32, 48, 64, 128, 160, 192, 224, 192];
   const prevT = r.getRenderTarget(), prevAuto = r.autoClear; let tCPU = 0, tGPU = 0;
-  for (let k = 0; k < LEVELS; k++) {
+  try { for (let k = 0; k < LEVELS; k++) {
     const M = Ms[k], hk = half(k), arr = new Float32Array(M * M * 4); let tc = performance.now();
     for (let j = 0; j < M; j++) {
       for (let i = 0; i < M; i++) { const x = ((i + 0.5) / M * 2 - 1) * hk, z = ((j + 0.5) / M * 2 - 1) * hk, v = opts.sample(x, z); arr.set([v[0], v[1], v[2], 0], (j * M + i) * 4); }
@@ -253,10 +253,10 @@ async function bakeAll(G, opts) {
       G.hCentre = (px[0] + px[4] + px[8] + px[12]) / 4; U.uEye.value = (opts.eye || 1.7) + (Number.isFinite(G.hCentre) ? G.hCentre : 0);
     }
     G.slope.uniforms.uD.value = D0 * Math.pow(4, k); G.quad.material = G.slope; r.setRenderTarget(G.lev[k]); r.render(G.qs, G.qc);
-    tGPU += performance.now() - tg;
+    tGPU += performance.now() - tg; r.setRenderTarget(prevT); r.autoClear = prevAuto;
   }
   G.timing = { cpu: Math.round(tCPU), gpu: Math.round(tGPU) };
-  r.setRenderTarget(prevT); r.autoClear = prevAuto;
+  } finally { r.setRenderTarget(prevT); r.autoClear = prevAuto; }   // never leave the renderer pointed at a bake target
   G.ready = true; return true;
 }
 function frame(G, s) {   // per-frame lighting: sun and Earth directions in scene coordinates, eclipse and earthshine
