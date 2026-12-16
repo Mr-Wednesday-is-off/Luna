@@ -37,13 +37,13 @@ button{cursor:pointer}
 #top{position:fixed;top:max(12px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));display:flex;gap:12px;align-items:flex-start;justify-content:space-between;pointer-events:none;z-index:5}
 #top>*{pointer-events:auto}
 #brand{padding:10px 14px}
-#lgroup{display:flex;gap:8px;align-items:flex-start}
-.chapters{height:44px;padding:3px;border-radius:12px;background:var(--panel);backdrop-filter:blur(14px);border:1px solid var(--line)}
-.chapters button{padding:0 14px;min-height:36px;font-size:15px;font-weight:500}
+#lgroup{display:flex;gap:8px;align-items:flex-start;flex:none}
+.chapters{flex:none;display:flex;height:44px;padding:3px;border-radius:12px;background:var(--panel);backdrop-filter:blur(14px);border:1px solid var(--line)}
+.chapters button{white-space:nowrap;padding:0 14px;min-height:36px;font-size:15px;font-weight:500}
 #brand h1{margin:0;font-size:22px;line-height:1.05;font-weight:600;letter-spacing:.02em}
 #brand p{margin:2px 0 0;color:var(--mute);font-size:13px}
-#tools{display:flex;gap:8px;align-items:flex-start}
-#searchWrap{position:relative;width:min(300px,52vw)}
+#tools{display:flex;gap:8px;align-items:flex-start;min-width:0;flex:0 1 auto}
+#searchWrap{position:relative;width:min(300px,52vw);flex:0 1 auto;min-width:64px}
 #search{width:100%;height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(14px);font-size:16px}
 #search::placeholder{color:var(--dim)}
 #results{position:absolute;top:50px;left:0;right:0;max-height:50vh;overflow:auto;padding:6px;display:none}
@@ -51,7 +51,7 @@ button{cursor:pointer}
 #results button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;background:none;border:0;padding:9px 10px;border-radius:9px;min-height:40px}
 #results button:hover,#results button.hi{background:var(--panel2)}
 #results small{color:var(--mute);white-space:nowrap}
-.iconbtn{height:44px;min-width:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(14px)}
+.iconbtn{flex:none;white-space:nowrap;height:44px;min-width:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(14px)}
 .iconbtn:hover{border-color:rgba(255,255,255,.3)}
 #appBtn{display:inline-flex;align-items:center;gap:7px;border-color:rgba(159,208,255,.45);color:var(--acc2)}#appBtn svg{width:18px;height:18px;flex:none}#appBtn[hidden]{display:none}
 #appPop{position:fixed;z-index:8;top:calc(max(12px,env(safe-area-inset-top)) + 54px);right:max(14px,env(safe-area-inset-right));width:min(340px,calc(100vw - 28px));padding:14px 16px 16px}#appPop[hidden]{display:none}
@@ -179,8 +179,12 @@ details[open] summary{margin-bottom:6px}
 @media (prefers-reduced-motion:reduce){#loader{transition:none}#bar i{transition:none}}
 </style>
 <style>
-#missionsButton{background:#183049;color:#c6e5ff;border:1px solid #6098bf7d;border-radius:12px;font-weight:500;padding:0 15px;height:44px}
-@media(max-width:980px){#missionsButton{position:fixed;left:14px;top:66px;height:37px}}
+#missionsButton{flex:none;white-space:nowrap;background:#183049;color:#c6e5ff;border:1px solid #6098bf7d;border-radius:12px;font-weight:500;padding:0 15px;height:44px}
+#missionsButton:hover{border-color:#9bd8ffb0}
+/* Header fit: the subtitle goes first, then the install label; on phones Expeditions drops to its own row under the chapters. */
+@media(min-width:761px) and (max-width:1259px){#brand p{display:none}#brand{padding:0 16px;height:44px;display:flex;align-items:center}}
+@media(max-width:860px){#appBtn span{display:none}#appBtn{padding:0 12px}}
+@media(max-width:760px){#missionsButton{position:fixed;left:max(14px,env(safe-area-inset-left));top:calc(max(12px,env(safe-area-inset-top)) + 52px);height:38px;padding:0 13px;font-size:14px}}
 body.cine #missionsButton{display:none}
 #missions{position:fixed;inset:0;z-index:62;isolation:isolate;overflow:hidden;background:#020305;color:#f6f7fa;--blue:#9bd8ff;--pad:clamp(14px,3.3vw,64px);font:16px/1.45 Jost,system-ui,sans-serif}
 #missions [hidden],#missions[hidden]{display:none!important}
@@ -254,7 +258,6 @@ body.basicMoon>:not(#missions):not(script){display:none!important}
  #top #searchWrap{width:clamp(65px,22vw,125px)}
  #top #tools{gap:4px}
  #top #appBtn,#top #aboutBtn{padding-inline:8px}
- #top #missionsButton{font-size:14px;top:62px}
 }
 @media(max-width:370px){#top #appBtn{display:none}#top #chap button{padding-inline:5px}}
 
@@ -269,8 +272,9 @@ body.basicMoon>:not(#missions):not(script){display:none!important}
 
 <header id="top">
   <div id="lgroup"><div id="brand" class="glass"><h1>Luna</h1><p>Lunar atlas built from LRO imagery and LOLA laser altimetry</p></div>
-  <div class="seg chapters" id="chap" role="tablist" aria-label="Chapter"><button data-v="atlas" aria-pressed="true">Atlas</button><button data-v="orbit" aria-pressed="false">Orbit</button><button data-v="origin" aria-pressed="false">Origin</button></div></div>
-  <button id="missionsButton" title="Apollo 17 flight and traverses, south-pole light, terrain profiles">Expeditions</button><div id="tools">
+  <div class="seg chapters" id="chap" role="tablist" aria-label="Chapter"><button data-v="atlas" aria-pressed="true">Atlas</button><button data-v="orbit" aria-pressed="false">Orbit</button><button data-v="origin" aria-pressed="false">Origin</button></div>
+  <button id="missionsButton" title="Apollo 17 flight and traverses, south-pole light, terrain profiles">Expeditions</button></div>
+  <div id="tools">
     <div id="searchWrap"><input id="search" type="search" placeholder="Find a crater, sea or landing…" autocomplete="off" aria-label="Search features and landing sites"><div id="results" class="glass" role="listbox"></div></div>
     <button class="iconbtn" id="appBtn" hidden aria-haspopup="dialog" aria-label="Install Luna as an app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg><span>Install app</span></button>
     <button class="iconbtn" id="aboutBtn" aria-label="About the Moon">About</button>
@@ -1466,7 +1470,7 @@ $('#tnLoc').onclick=()=>{if(!navigator.geolocation){toast('This browser cannot s
 /* ---------- chapters ---------- */
 S.chapter='atlas';
 window.LunaUI={openInfo,closeInfo,toast,esc};
-const ATLAS_EL=['#gl','#dock','#labels','#hud','#searchWrap','#scaleNote','#cmpLabels'];
+const ATLAS_EL=['#gl','#dock','#labels','#hud','#searchWrap','#scaleNote','#cmpLabels','#missionsButton'];
 function loadScript(src){return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=src;sc.onload=res;sc.onerror=rej;document.body.appendChild(sc)})}
 const CHAPTERS={orbit:{api:'LunaOrbit',scripts:['astronomy.min.js','orbit.js'],optional:['astronomy.min.js'],msg:'orbit lab'},origin:{api:'LunaOrigin',scripts:['impact.js','deep.js','origin.js'],msg:'impact lab'}};
 async function setChapter(c,tab){
@@ -1672,6 +1676,8 @@ sIn.addEventListener('input',doSearch);
 sIn.addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();hiIdx=clamp(hiIdx+(e.key==='ArrowDown'?1:-1),0,hits.length-1);sOut.querySelectorAll('button').forEach((b,i)=>b.classList.toggle('hi',i===hiIdx))}
   if(e.key==='Enter')choose(Math.max(hiIdx,0));if(e.key==='Escape'){sOut.classList.remove('show');sIn.blur()}});
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#searchWrap'))sOut.classList.remove('show')});
+// shorter hint when the header leaves the search box narrow, so it never shows a cut-off word
+try{const inp=$('#search'),hint=()=>{const w=inp.clientWidth;if(w)inp.placeholder=w>=235?'Find a crater, sea or landing…':w>=130?'Find a place…':'Find'};new ResizeObserver(hint).observe(inp);hint()}catch(e){}
 
 /* ---------- HUD ---------- */
 function showCoords(){if(S.cmp!=='off'){$('#coords').innerHTML='Size comparison: drag to orbit, pinch or scroll to zoom';return}
