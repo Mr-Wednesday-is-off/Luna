@@ -73,6 +73,7 @@ button{cursor:pointer}
 .seg{display:flex;gap:4px;padding:3px;border-radius:11px;background:var(--panel2)}
 .seg button{flex:1;min-height:38px;border:0;border-radius:8px;background:none;color:var(--mute);font-size:14px;padding:0 6px}
 .seg button[aria-pressed=true]{background:rgba(90,169,230,.22);color:var(--ink)}
+.seg button:disabled{opacity:.4;cursor:not-allowed}
 input[type=range]{width:100%;height:30px;accent-color:var(--acc);margin:0}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{display:flex;align-items:center;gap:7px;min-height:38px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--mute);font-size:14px}

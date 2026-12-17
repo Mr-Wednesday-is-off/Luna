@@ -111,7 +111,7 @@ function tick(now){
   $('#leg17').textContent=rover?'From Challenger':'Above terrain';
   if(rover){$('#loc17').textContent=coords(...ll(p.x,p.y))+' · '+Math.round((p.yaw/D%360+360)%360)+'°'}
   else{
-   const state=u===0?['Taurus–Littrow','Fly between the massifs to the last Apollo landing site.']:u<.27?['Leaving orbit','Starting at the command module America\'s orbit, about 111 km up. The Sea of Serenity stretches beyond the landing site. This flight dives far more steeply than the real descent, which began its braking burn about 15 km up.']:u<.48?['Eastern approach','The landing valley opens between the mountain ranges.']:u<.70?['Between the massifs','LROC stereo measurements reveal the ridges and valley floor.']:u<.88?['Valley floor','The landing area comes into focus on a 5 m elevation grid.']:['Challenger','Settling beside the lunar module. Fine ground detail is simulated.'];
+   const state=u===0?['Taurus–Littrow','Fly between the massifs to the last Apollo landing site.']:u<.27?['Leaving orbit','From the command module\'s orbit, 111 km up. The real descent was far gentler.']:u<.48?['Eastern approach','The landing valley opens between the mountain ranges.']:u<.70?['Between the massifs','LROC stereo measurements reveal the ridges and valley floor.']:u<.88?['Valley floor','The landing area comes into focus on a 5 m elevation grid.']:['Challenger','Settling beside the lunar module. Fine ground detail is simulated.'];
    $('#expTitle').textContent=state[0];$('#flightText').textContent=state[1];$('#expGo').textContent=play?'Pause':u?'Resume':'Begin descent';
    $('#expCue').value=Math.round(u*1000);$('#expClock').textContent='0:'+pad(Math.floor(u*duration))+' / 0:'+duration;
   }
