@@ -32,8 +32,22 @@ window.Valley=function(canvas){
      progress(++count);
     }
    }
-   await Promise.all([read(),read()]);visible=layers.length;
+   await Promise.all([read(),read()]);harmonize(5);harmonize(6);visible=layers.length;
   })().catch(e=>{loading=null;throw e});
+ }
+ // The 0.5 m and 6 cm layers are invented detail. Keep only their small features (under about four cells of the layer
+ // below) and rest them on that layer, so they cannot contradict the measured 5 m NAC terrain. Without this the 0.5 m
+ // layer sets Challenger in a 6 m pit that the 5 m data does not show, and its edge becomes a 7 m step.
+ function harmonize(i){
+  const g=layers[i],c=layers[i-1],n=g.n,r=Math.max(2,Math.round(2*steps[i-1]/steps[i])),h=g.h,low=Float32Array.from(h),tmp=new Float32Array(n);
+  const blur=(get,set)=>{for(let line=0;line<n;line++){for(let pass=0;pass<2;pass++){let s=0;for(let k=-r;k<=r;k++)s+=get(line,Math.min(n-1,Math.max(0,k)));
+     for(let j=0;j<n;j++){tmp[j]=s/(2*r+1);s+=get(line,Math.min(n-1,j+r+1))-get(line,Math.max(0,j-r))}for(let j=0;j<n;j++)set(line,j,tmp[j])}}};
+  blur((l,j)=>low[l*n+j],(l,j,v)=>low[l*n+j]=v);blur((l,j)=>low[j*n+l],(l,j,v)=>low[j*n+l]=v);
+  for(let v=0;v<n;v++)for(let u=0;u<n;u++){
+   const X=(u-n/2)*steps[i]*c.k+c.n/2,Y=(v-n/2)*steps[i]*c.k+c.n/2,a=X|0,b=Y|0,fx=X-a,fy=Y-b,t=a+b*c.n,
+   base=(c.h[t]*(1-fx)+c.h[t+1]*fx)*(1-fy)+(c.h[t+c.n]*(1-fx)+c.h[t+c.n+1]*fx)*fy;
+   h[v*n+u]=base+h[v*n+u]-low[v*n+u];
+  }
  }
  function sample(x,y,limit=6){
   const radius=Math.max(Math.abs(x),Math.abs(y));let l=0,w=1;

@@ -207,9 +207,12 @@ body.cine #missionsButton{display:none}
 #missions .expHead #leaveExp{background:#0009}
 #view17{position:absolute;inset:0;width:100%;height:100%;touch-action:none;z-index:-2;cursor:grab}
 #flight17::before{content:"";position:absolute;inset:0;background:linear-gradient(#0005,transparent 25%,transparent 54%,#000c 96%);pointer-events:none;z-index:-1}
+#flight17.stop::before{background:linear-gradient(#0005,transparent 25%)}   /* standing at a stop: no caption below, so no dark band */
 #flight17 .deck{position:absolute;bottom:max(23px,env(safe-area-inset-bottom));left:var(--pad);right:var(--pad);display:grid;gap:14px;text-shadow:0 2px 10px #000}
 #flight17 .data{position:absolute;left:var(--pad);top:calc(12px + var(--exp-top));pointer-events:none;text-shadow:0 1px 5px #000}
 #flight17 .data b{font:500 clamp(20px,2vw,30px) ui-monospace,monospace;display:block}
+#sunPick{position:absolute;left:var(--pad);top:calc(76px + var(--exp-top));display:flex;flex-direction:column;align-items:flex-start;gap:5px;text-shadow:0 1px 5px #000}
+#missions #sunPick select{min-height:36px;padding:0 10px;max-width:46vw}#sunPick[hidden]{display:none}
 #flight17 .console{display:flex;gap:16px;align-items:center;border-top:1px solid #fff4;padding-top:15px}
 #flight17 #flightText{font-size:clamp(14px,1.3vw,18px);color:#fff}
 #flight17 #expCue{width:100%;min-width:50px}#flight17 #expGo{flex:none}#flight17 #expLand{flex:none}#flight17 #expClock{white-space:nowrap;font:14px monospace}
@@ -241,7 +244,7 @@ body.cine #missionsButton{display:none}
 #missions .key{font-size:12px}#missions .journey{top:auto;bottom:18px;left:14px;max-width:none}
 #missions button,#missions .control{padding:8px 10px}
 }
-@media(max-height:520px){#flight17 #flightText,#flight17 .data,#flight17 #leg17{display:none}#missions .expHead strong{display:none}#missions .expHead nav{width:auto;order:0;flex:1}#missions .expHead nav button{flex:auto}#missions .expHead{flex-wrap:nowrap}#missions .journey{top:auto;bottom:10px;max-height:64%;overflow:auto}#flight17 .deck{gap:6px;bottom:8px}}
+@media(max-height:520px){#flight17 #flightText,#flight17 .data,#flight17 #leg17,#sunPick{display:none}#missions .expHead strong{display:none}#missions .expHead nav{width:auto;order:0;flex:1}#missions .expHead nav button{flex:auto}#missions .expHead{flex-wrap:nowrap}#missions .journey{top:auto;bottom:10px;max-height:64%;overflow:auto}#flight17 .deck{gap:6px;bottom:8px}}
 body.basicMoon>:not(#missions):not(script){display:none!important}
 
 #flight17 #expClock{flex:none}
@@ -1760,6 +1763,7 @@ window.lunarBridge={
 <div id="flight17">
 <canvas id="view17" aria-label="Taurus–Littrow flight and surface view. Drag to turn after landing."></canvas>
 <div class="data"><div class="key" id="leg17">Altitude</div><b id="alt17"></b></div>
+<label id="sunPick" hidden><span class="key">Sunlight</span><select id="sun17" aria-label="Sunlight"></select></label>
 <div class="deck">
 <div class="key" id="phase17">Apollo 17 · December 1972</div>
 <h1 id="expTitle">Taurus–Littrow</h1><p id="flightText">Fly between the massifs to the last Apollo landing site.</p>
@@ -1793,7 +1797,7 @@ window.lunarBridge={
 <div class="factsX" id="measurement"></div><small id="measureInfo"></small><small>Distance follows a great circle. Sight lines join two 1.7 m observers and include lunar curvature. For crater depth, put A and B on opposite rims. Depth uses the average rim height above the lowest sample.</small></div></div></div>
 <div id="expToast" role="status"></div>
 </section>
-<script src="valley.js"></script>
+<script src="valley.js"></script><script src="valleygl.js"></script>
 <script src="expeditions.js"></script>
 </body>
 </html>

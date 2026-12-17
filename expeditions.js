@@ -4,7 +4,8 @@
    Station positions follow Haase et al. 2019 (Earth and Space Science, doi:10.1029/2018EA000408). */
 (()=>{
 'use strict';
-const $=s=>document.querySelector(s), pane=$('#missions'),canvas=$('#view17'),valley=Valley(canvas),
+// the GPU renderer (valleygl.js) when WebGL 2 works, else the CPU one; a failed GPU start swaps in a fresh #view17
+const $=s=>document.querySelector(s), pane=$('#missions'),valley=(window.ValleyGL&&!/[?&]valley=cpu/.test(location.search)&&ValleyGL($('#view17')))||Valley($('#view17')),canvas=$('#view17'),
  D=Math.PI/180,R=1737400,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),pad=v=>String(v).padStart(2,'0'),
  distance=x=>x<1000?Math.round(x)+' m':(x/1000).toFixed(x>1e5?0:2)+' km',
  coords=(a,b)=>Math.abs(a).toFixed(3)+'°'+(a>=0?'N':'S')+'  '+Math.abs(b).toFixed(3)+'°'+(b>=0?'E':'W'),
@@ -43,7 +44,7 @@ function go(id){
  if(id==='flight17'||id==='rover17'){
    if(!ready)busy('Loading the valley…');
    valley.load(n=>{if(['flight17','rover17'].includes(current))busy('Preparing terrain · '+n+' / 7')}).then(()=>{
-    ready=true;if(!['flight17','rover17'].includes(current))return;busy('');
+    ready=true;sunUI();if(!['flight17','rover17'].includes(current))return;busy('');
     if(current==='rover17')journal();else{if(auto)play=true;dirty=true}
    }).catch(()=>busy('Could not load the valley. Select Apollo 17 to retry.'));
  }
@@ -80,16 +81,21 @@ function station(i=0){
  play=auto=false;u=1;const [name,lat,lon]=stops[i],[x,y]=xy(lat,lon);
  const gear=i>=10;
  rover={x:gear?x+10:i?x:19,y,alt:1.7,yaw:gear||!i?Math.PI*1.5:Math.atan2(-x,y),pitch:.045};
- $('#stop17').textContent=name;$('.journey').hidden=false;$('#flight17 .deck').hidden=true;dirty=true;
+ $('#stop17').textContent=name;$('.journey').hidden=false;$('#flight17 .deck').hidden=true;$('#flight17').classList.add('stop');dirty=true;
 }
-function reset(){u=0;rover=null;$('.journey').hidden=true;$('#flight17 .deck').hidden=false;dirty=true}
+function reset(){u=0;rover=null;$('.journey').hidden=true;$('#flight17 .deck').hidden=false;$('#flight17').classList.remove('stop');dirty=true}
 $('#expGo').onclick=()=>{if(!ready){auto=!auto;$('#expGo').textContent=auto?'Pause':'Begin descent';return}play=!play;dirty=true};
 $('#expLand').onclick=()=>{station();auto=false};
 $('#expCue').oninput=e=>{u=e.target.value/1000;play=auto=false;dirty=true;if(u>=1)station()};
 $('#again17').onclick=()=>{reset();play=true};
 $('#routes17').onclick=()=>go('rover17');
 $('#return17').onclick=()=>station();
-$('#sky17').onclick=()=>observe(...ll(rover.x,rover.y),'Taurus–Littrow',Date.UTC(1972,11,12,8),rover.yaw);
+$('#sky17').onclick=()=>observe(...ll(rover.x,rover.y),'Taurus–Littrow',valley.lights?valley.light.ms:Date.UTC(1972,11,12,8),rover.yaw);
+// Sunlight: the GPU renderer lights the valley as it was at landing or during each moonwalk
+function sunUI(){const L=valley.lights,s=$('#sun17');$('#sunPick').hidden=!L;if(!L)return;
+ if(!s.options.length)s.innerHTML=L.map(l=>'<option value="'+l.id+'">'+l.label+' · Sun '+Math.round(l.el)+'° up</option>').join('');
+ s.value=valley.light.id;s.title=valley.light.when}
+$('#sun17').onchange=e=>{valley.setLight(e.target.value);sunUI();dirty=true};
 $('#drive17').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);drive=true};
 $('#drive17').onkeydown=e=>{if(e.code==='Space'||e.code==='Enter')drive=true};
 $('#drive17').onkeyup=$('#drive17').onlostpointercapture=()=>{drive=false;dirty=true};
@@ -151,7 +157,7 @@ $('#evaMap').onclick=e=>{const [x,y]=pos(e.target,e);let h=hits.slice().sort((a,
 document.querySelectorAll('#evas button').forEach((b,i)=>b.onclick=()=>{route=i;stop=0;journal()});
 $('#next17').onclick=()=>{stop=(stop+1)%routes[route].length;journal()};
 $('#stops17').onchange=e=>{stop=+e.target.value;journal()};
-$('#visit17').onclick=()=>{station(routes[route][stop]);go('flight17')};
+$('#visit17').onclick=()=>{if(valley.lights&&route<3){valley.setLight(['eva1','eva2','eva3'][route]);sunUI()}station(routes[route][stop]);go('flight17')};
 function tnEphem(ms){const d=(ms-Date.UTC(2000,0,1,12))/864e5,s=Math.sin,c=Math.cos;
   const g=(357.529+0.98560028*d)*DEG,q=280.459+0.98564736*d,sunLam=q+1.915*s(g)+0.020*s(2*g),sunR=1.00014-0.01671*c(g)-0.00014*c(2*g);
   const L=218.3164477+13.17639648*d,M=(134.9633964+13.06499295*d)*DEG,F=93.2720950+13.22935024*d,Fr=F*DEG,Ms=(357.5291092+0.98560028*d)*DEG,D=(297.8501921+12.19074912*d)*DEG;
