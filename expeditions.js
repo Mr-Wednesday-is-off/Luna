@@ -77,16 +77,38 @@ addEventListener('keydown',e=>{
 },true);
 document.addEventListener('visibilitychange',()=>{last=0;drive=false});
 const duration=44;
+// The crew at each stop (3D renderer only; illustrative figures and poses). At the geology stops Schmitt works a few
+// metres ahead and Cernan stands farther off; at the equipment stops one of them stands beside it (the other is taking
+// the picture); at Challenger they are at the foot of the ladder and by the equipment bay. The renderer hides them in
+// the landing light: nobody went outside until about four hours after touchdown.
+let atStop=0,stopCam=null;
+function crewFor(i,r){
+ const fx=Math.sin(r.yaw),fy=-Math.cos(r.yaw),rx=-fy,ry=fx,s=i%2?-1:1,face=(dx,dy)=>Math.atan2(dy,dx);
+ if(i===0)return[{x:-5.3,y:.9,face:face(-6.7,9.1)},{x:-3.3,y:-3.6,face:face(3.3,3.6)}];
+ if(i===13){const [x,y]=xy(stops[i][1],stops[i][2]);return[null,{x:x-.75,y:y+.25,face:face(.3,1)}]}
+ if(i>=10){const [x,y]=xy(stops[i][1],stops[i][2]);return[null,{x:x+.7,y:y+(i===12?2.1:1.3),face:face(1,-.25)}]}
+ return[{x:r.x+fx*10+rx*2.2*s,y:r.y+fy*10+ry*2.2*s,face:face(-fx*.85-rx*.5*s,-fy*.85-ry*.5*s)},
+  {x:r.x+fx*7-rx*1.6*s,y:r.y+fy*7-ry*1.6*s,face:face(rx*.8*s-fx*.4,ry*.8*s-fy*.4)}];
+}
+function crewUpdate(){
+ const g=!!valley.lights,nasa=valley.lander==='nasa',landing=g&&atStop===0&&valley.light.id==='landing';
+ valley.setCrew?.(crewFor(atStop,stopCam));
+ // kept to four short lines: the stop card scrolls beyond that
+ $('#gearNote').textContent=!g?'Illustrative equipment and ground detail below 5 m. The rover shows the final parking location.'
+  :(landing?'No one is outside yet: choose a moonwalk under Sunlight to see the crew. ':'')+(nasa?'Lander: NASA\'s model at true size. ':'')
+  +(landing?'Other equipment':'The astronauts, '+(nasa?'other ':'')+'equipment')+' and ground detail under 5 m are illustrative'+(landing?'.':'; the rover is where it was finally parked.');
+}
 function station(i=0){
  play=auto=false;u=1;const [name,lat,lon]=stops[i],[x,y]=xy(lat,lon);
  const gear=i>=10;
  // at the lander: stand 16 m to the southwest, where the ladder (on the west leg, as Challenger's was) and the sunlit side both show
- rover=i?{x:gear?x+10:x,y,alt:1.7,yaw:gear?Math.PI*1.5:Math.atan2(-x,y),pitch:.045}:{x:-12,y:y+10,alt:1.7,yaw:Math.atan2(12,10),pitch:.06};
- $('#gearNote').textContent=valley.lander==='nasa'?'The lander is NASA\'s 3D model at true size. Other equipment and ground detail below 5 m are illustrative; the rover shows its final parking place.':'Illustrative equipment and ground detail below 5 m. The rover shows the final parking location.';
+ // equipment: stand 10 m east, looking west; the flag's cloth runs east-west, so look at it from the south instead
+ rover=i===13?{x:x+.75,y:y+9,alt:1.7,yaw:0,pitch:.06}:i?{x:gear?x+10:x,y,alt:1.7,yaw:gear?Math.PI*1.5:Math.atan2(-x,y),pitch:.045}:{x:-12,y:y+10,alt:1.7,yaw:Math.atan2(12,10),pitch:.06};
+ atStop=i;stopCam={...rover};crewUpdate();
  $('#stop17').textContent=name;$('.journey').hidden=false;$('#flight17 .deck').hidden=true;$('#flight17').classList.add('stop');dirty=true;
 }
-window.LunaExpDev={pose:p=>{if(!rover)station();Object.assign(rover,p);dirty=true}};   // test hook (headless checks): place the surface camera
-function reset(){u=0;rover=null;$('.journey').hidden=true;$('#flight17 .deck').hidden=false;$('#flight17').classList.remove('stop');dirty=true}
+window.LunaExpDev={pose:p=>{if(!rover)station();Object.assign(rover,p);dirty=true},station:i=>station(i)};   // test hook (headless checks): place the surface camera
+function reset(){u=0;rover=null;valley.setCrew?.([]);$('.journey').hidden=true;$('#flight17 .deck').hidden=false;$('#flight17').classList.remove('stop');dirty=true}
 $('#expGo').onclick=()=>{if(!ready){auto=!auto;$('#expGo').textContent=auto?'Pause':'Begin descent';return}play=!play;dirty=true};
 $('#expLand').onclick=()=>{station();auto=false};
 $('#expCue').oninput=e=>{u=e.target.value/1000;play=auto=false;dirty=true;if(u>=1)station()};
@@ -98,7 +120,7 @@ $('#sky17').onclick=()=>observe(...ll(rover.x,rover.y),'Taurus–Littrow',valley
 function sunUI(){const L=valley.lights,s=$('#sun17');$('#sunPick').hidden=!L;if(!L)return;
  if(!s.options.length)s.innerHTML=L.map(l=>'<option value="'+l.id+'">'+l.label+' · Sun '+Math.round(l.el)+'° up</option>').join('');
  s.value=valley.light.id;s.title=valley.light.when}
-$('#sun17').onchange=e=>{valley.setLight(e.target.value);sunUI();dirty=true};
+$('#sun17').onchange=e=>{valley.setLight(e.target.value);sunUI();if(rover)crewUpdate();dirty=true};
 // Relief x2: slopes lit as if twice as steep (lighting only), like the earlier renderer's baked shading
 $('#relief17').onclick=e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',on);valley.setRelief?.(on?2:1);dirty=true};
 $('#drive17').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);drive=true};

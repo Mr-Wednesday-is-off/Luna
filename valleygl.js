@@ -198,7 +198,7 @@ void main(){
 
   /* ---------------- models: lunar module, rover, experiments, flag, SEP transmitter ---------------- */
   // Models share one shader. The home-made parts are flat-shaded with a colour and (shine, foil) per vertex; NASA's lunar
-  // module (SMOOTH) brings its own normals, an sRGB colour with flags (1 shiny, 2 foil, 4 decal) and decal coordinates.
+  // module (SMOOTH) brings its own normals, an sRGB colour with flags (1 shiny, 2 foil, 4 decal, 8 gold metal) and decal coordinates. The astronauts use it too.
   const modelU = Object.assign({ uSun: { value: new T.Vector3() }, uK: { value: 0.25 }, uDecal: { value: null } },
     { uModelSh: terrainU.uModelSh, uModelMat: terrainU.uModelMat, uModelShOn: terrainU.uModelShOn, uFineSh: terrainU.uFineSh, uFineMat: terrainU.uFineMat, uFineOn: terrainU.uFineOn, uShParm: terrainU.uShParm });
   function modelShader(smooth) {
@@ -207,10 +207,10 @@ void main(){
       vertexShader: `#include <common>
 #include <logdepthbuf_pars_vertex>
 ${smooth ? 'in vec3 nrm;in vec4 cf;in vec2 duv;out vec3 vNrm;out vec2 vUv;' : 'in vec2 shine;'}
-out vec3 vCol;out vec3 vPos;out vec3 vObj;out vec3 vShine;
+out vec3 vCol;out vec3 vPos;out vec3 vObj;out vec4 vShine;
 void main(){
-  ${smooth ? 'float fl=floor(cf.a*255.0+0.5);vCol=pow(cf.rgb,vec3(2.2));vShine=vec3(mod(fl,2.0),step(1.5,mod(fl,4.0)),step(3.5,fl));vNrm=mat3(modelMatrix)*nrm;vUv=duv;'
-          : 'vCol=color;vShine=vec3(shine,0.0);'}
+  ${smooth ? 'float fl=floor(cf.a*255.0+0.5);vCol=pow(cf.rgb,vec3(2.2));vShine=vec4(mod(fl,2.0),step(1.5,mod(fl,4.0)),step(3.5,mod(fl,8.0)),max(step(1.5,mod(fl,4.0)),step(7.5,fl)));vNrm=mat3(modelMatrix)*nrm;vUv=duv;'
+          : 'vCol=color;vShine=vec4(shine,0.0,shine.y);'}
   vObj=position;vec4 w=modelMatrix*vec4(position,1.0);vPos=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;
 #include <logdepthbuf_vertex>
 }`,
@@ -218,7 +218,7 @@ void main(){
 #include <logdepthbuf_pars_fragment>
 uniform vec3 uSun;uniform float uK;uniform sampler2D uDecal;
 ${SHADOW_GLSL}
-in vec3 vCol;in vec3 vPos;in vec3 vObj;in vec3 vShine;${smooth ? 'in vec3 vNrm;in vec2 vUv;' : ''}
+in vec3 vCol;in vec3 vPos;in vec3 vObj;in vec4 vShine;${smooth ? 'in vec3 vNrm;in vec2 vUv;' : ''}
 float hash(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 void main(){
   #include <logdepthbuf_fragment>
@@ -231,7 +231,9 @@ void main(){
   float sh=modelShadowAt(vPos,dot(fn,uSun)<0.0?-fn:fn);
   float d=max(dot(n,uSun),0.0)*sh;
   vec3 hv=normalize(uSun+V);float sp=pow(max(dot(n,hv),0.0),vShine.x>0.5?60.0:12.0)*(vShine.x>0.5?2.4:0.25)*sh;
-  vec3 col=col0*(d*uK*2.6+0.02)+vec3(1.0,0.97,0.9)*sp*uK*(vShine.y>0.5?col0:vec3(0.8));
+  vec3 col=col0*(d*uK*2.6+0.02)+vec3(1.0,0.97,0.9)*sp*uK*(vShine.w>0.5?col0:vec3(0.8));
+  // gold metal (foil, visors) also mirrors the sunlit ground below it, tinted by the metal
+  if(vShine.w>0.5){vec3 r=reflect(-V,n);col+=col0*0.35*uK*smoothstep(0.05,-0.35,r.y);}
   col=1.0-exp(-col*2.2);gl_FragColor=vec4(pow(col,vec3(1.0/2.2)),1.0);
 }`,
     });
@@ -333,7 +335,67 @@ void main(){
     return group(P, -5.4, -18.2);
   }
   function sep() { return group([rod([0, 0, 0], [0, 0, 1.2], 0.04, '#d3d2ce'), drum(0, 0, 0.05, 0.4, 0.35, 0.35, 4, '#dddddd', 1)], 129, -26.7); }
-  const modelList = [lunarModule(), rover(), alsep(), flag(), sep()];
+  /* The crew: Apollo 17 moonwalkers in A7LB suits, built from rounded shapes (no Apollo suit model is available freely;
+     NASA's own "Astronaut" is a Shuttle/Station suit). Local frame: three.js units, standing on y = 0, facing +x, right
+     hand +z. About 1.89 m to the top of the helmet: life-support backpack with the oxygen purge unit on top, gold visor
+     down, chest control box, blue and red gas connectors with their hoses, lunar overshoes, dust rising from the boots.
+     The commander, Cernan, has the red stripes Apollo commanders wore from Apollo 13 on (arms, legs, helmet); their exact
+     placement here is approximate. Schmitt holds a long-handled scoop and is drawn 4 per cent smaller, so the two read apart. */
+  function astronaut(cdr) {
+    const P = [], N = [], C = [], I = [], up = new T.Vector3(0, 1, 0), cl = (v, a) => Math.max(-a, Math.min(a, v));
+    const add = (g, hex, fl = 0) => {
+      const pos = g.attributes.position, nor = g.attributes.normal, b = P.length / 3, c = new T.Color(hex);
+      for (let i = 0; i < pos.count; i++) { P.push(pos.getX(i), pos.getY(i), pos.getZ(i)); N.push(nor.getX(i), nor.getY(i), nor.getZ(i)); C.push(c.r * 255, c.g * 255, c.b * 255, fl); }
+      if (g.index) for (let i = 0; i < g.index.count; i++) I.push(b + g.index.getX(i)); else for (let i = 0; i < pos.count; i++) I.push(b + i);
+    };
+    const along = (g, A, B) => { g.applyQuaternion(new T.Quaternion().setFromUnitVectors(up, B.clone().sub(A).normalize())); g.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2); return g; };
+    const limb = (a, b, r, hex, fl = 0) => { const A = new T.Vector3(...a), B = new T.Vector3(...b); add(along(new T.CapsuleGeometry(r, A.distanceTo(B), 5, 14), A, B), hex, fl); };
+    const band = (a, b, t, r, w, hex) => { const A = new T.Vector3(...a), B = new T.Vector3(...b), d = B.clone().sub(A).normalize(), M = A.clone().lerp(B, t);
+      add(along(new T.CylinderGeometry(r, r, w, 16, 1, true), M.clone().addScaledVector(d, -w / 2), M.clone().addScaledVector(d, w / 2)), hex); };
+    const ball = (c, r, sc, hex, fl = 0) => { const g = new T.SphereGeometry(r, 20, 14); if (sc) g.scale(...sc); g.translate(...c); add(g, hex, fl); };
+    const rbox = (c, sz, rad, hex, fl = 0) => {   // box with rounded edges: every vertex pushed to `rad` from an inner box
+      const g = new T.BoxGeometry(...sz, ...sz.map(v => Math.min(8, Math.max(3, Math.ceil(v / (rad * 0.8)))))), p = g.attributes.position, n = g.attributes.normal, h = sz.map(v => v / 2 - rad), v = new T.Vector3(), q = new T.Vector3();
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); q.set(cl(v.x, h[0]), cl(v.y, h[1]), cl(v.z, h[2])); const dn = v.sub(q).normalize(); n.setXYZ(i, dn.x, dn.y, dn.z); p.setXYZ(i, q.x + dn.x * rad, q.y + dn.y * rad, q.z + dn.z * rad); }
+      g.translate(...c); add(g, hex, fl);
+    };
+    const tube = (pts, r, hex) => add(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(q => new T.Vector3(...q))), 12, r, 6), hex);
+    const SUIT = '#ebe9e3', BOOT = '#dddbd4', SOLE = '#4f5a68', METAL = '#a3a5a8', RED = '#b3332b';
+    for (const z of [-1, 1]) {
+      const hip = [0, 0.95, 0.11 * z], knee = [0.05, 0.52, 0.125 * z], ankle = [0, 0.17, 0.13 * z];
+      const sh = [0, 1.43, 0.235 * z], el = [0.07, 1.16, 0.3 * z], wr = [0.24, 1.02, 0.29 * z];
+      limb(knee, hip, 0.098, SUIT); limb(ankle, knee, 0.085, SUIT);
+      rbox([0.06, 0.09, 0.13 * z], [0.30, 0.15, 0.14], 0.05, BOOT); rbox([0.06, 0.02, 0.13 * z], [0.31, 0.04, 0.145], 0.015, SOLE);
+      ball(sh, 0.115, null, SUIT); limb(sh, el, 0.078, SUIT); limb(el, wr, 0.068, SUIT);
+      band(el, wr, 1, 0.074, 0.035, METAL);                                    // glove locking ring
+      ball([0.31, 0.99, 0.29 * z], 0.06, [1.3, 1, 0.8], '#e4e2dc'); ball([0.36, 0.975, 0.29 * z], 0.04, [1, 0.9, 1.1], '#4e6178');   // glove, blue-grey fingertips
+      if (cdr) { band(sh, el, 0.72, 0.083, 0.07, RED); band(knee, hip, 0.22, 0.104, 0.08, RED); }
+      add(new T.CylinderGeometry(0.022, 0.022, 0.045, 10).rotateZ(Math.PI / 2).translate(0.15, 1.12, 0.1 * z), z < 0 ? '#2f5fb0' : RED, 1);   // gas connectors: blue in, red out
+      tube([[0.16, 1.12, 0.1 * z], [0.13, 1.0, 0.22 * z], [-0.05, 0.97, 0.29 * z], [-0.2, 1.05, 0.26 * z]], 0.016, '#d8d6cf');
+    }
+    { const g = new T.CapsuleGeometry(0.13, 0.2, 5, 14); g.rotateX(Math.PI / 2); g.scale(0.9, 1, 1); g.translate(-0.01, 0.95, 0); add(g, SUIT); }   // hips
+    { const g = new T.CapsuleGeometry(0.2, 0.34, 6, 18); g.scale(0.78, 1, 1.28); g.translate(-0.01, 1.22, 0); add(g, SUIT); }                  // torso
+    add(new T.TorusGeometry(0.125, 0.022, 8, 24).rotateX(Math.PI / 2).translate(0.01, 1.57, 0), METAL, 1);                                     // neck ring
+    ball([0.02, 1.71, 0], 0.18, null, '#f1efe9');                                                                                              // helmet shell
+    add(new T.SphereGeometry(0.187, 24, 14, Math.PI - 1.2, 2.4, 0.55, 1.25).translate(0.02, 1.71, 0), '#4d3d1c', 9);                           // gold visor, down
+    if (cdr) for (const ph of [Math.PI, 0]) add(new T.SphereGeometry(0.183, 3, 10, ph - 0.07, 0.14, 0.02, ph ? 0.55 : 1.4).translate(0.02, 1.71, 0), RED);
+    rbox([-0.30, 1.24, 0], [0.24, 0.62, 0.48], 0.05, '#ecebe6');                                                                                 // backpack (PLSS)
+    rbox([-0.28, 1.65, 0], [0.21, 0.17, 0.44], 0.04, '#e3e1db');                                                                                 // oxygen purge system
+    limb([-0.33, 1.73, 0.17], [-0.33, 2.0, 0.17], 0.007, METAL);                                                                                // antenna
+    rbox([0.19, 1.27, 0], [0.11, 0.13, 0.22], 0.02, '#dcdad4'); rbox([0.21, 1.345, 0], [0.07, 0.02, 0.16], 0.008, '#3a3c40');                // chest control box
+    if (!cdr) { limb([0.31, 0.99, 0.29], [0.72, 0.07, 0.4], 0.012, '#b9bbbd', 1); rbox([0.75, 0.04, 0.41], [0.09, 0.03, 0.07], 0.01, '#a7a9ab', 1); }   // scoop
+    // dust: grey rising from the boots, strongest below the knees
+    const dust = new T.Color('#8f8a80');
+    for (let i = 0; i < P.length / 3; i++) { if (C[4 * i + 3] & 8) continue; const y = P[3 * i + 1], t = 0.5 * Math.max(0, Math.min(1, (0.75 - y) / 0.7)) ** 1.3;
+      C[4 * i] += (dust.r * 255 - C[4 * i]) * t; C[4 * i + 1] += (dust.g * 255 - C[4 * i + 1]) * t; C[4 * i + 2] += (dust.b * 255 - C[4 * i + 2]) * t; }
+    const k = cdr ? 1 : 0.96, g = new T.BufferGeometry();
+    g.setAttribute('position', new T.BufferAttribute(new Float32Array(P.map(v => v * k)), 3)); g.setAttribute('nrm', new T.BufferAttribute(new Float32Array(N), 3));
+    g.setAttribute('cf', new T.BufferAttribute(Uint8Array.from(C, v => Math.round(Math.max(0, Math.min(255, v)))), 4, true)); g.setAttribute('duv', new T.BufferAttribute(new Float32Array(P.length / 3 * 2), 2));
+    g.setIndex(I);
+    const m = new T.Mesh(g, lmMat); m.frustumCulled = false; m.visible = false;
+    Object.assign(m.userData, { at: [0, 0], face: 0, upright: true, want: false, crew: cdr ? 'Cernan' : 'Schmitt', h: 1.9 * k }); return m;
+  }
+  const crew = [astronaut(true), astronaut(false)];   // [Cernan, Schmitt]
+  const modelList = [lunarModule(), rover(), alsep(), flag(), sep(), ...crew];
   modelList.forEach(m => models.add(m));
 
   // sun's-eye depth map of the models, so they cast shadows on the ground and on each other
@@ -347,6 +409,7 @@ void main(){
   const depthMat = new T.MeshBasicMaterial({ colorWrite: false });
   modelList.forEach(m => { const c = new T.Mesh(m.geometry, depthMat); c.userData.at = m.userData.at; shGroup.add(c); });
   const fineLM = new T.Mesh(modelList[0].geometry, depthMat); fineScene.add(fineLM);
+  const fineCrew = crew.map(m => { const c = new T.Mesh(m.geometry, depthMat); fineScene.add(c); return c; });
   // sun's-eye depth of one scene, half the square's side and the depth range (metres either side of the centre) given
   function shadowPass(rt, cam, scn, cen, half, range, sunT) {
     cam.left = cam.bottom = -half; cam.right = cam.top = half; cam.near = 400 - range; cam.far = 400 + range;
@@ -560,26 +623,37 @@ void main(){
     // models, placed relative to the camera; only drawn when near enough to matter
     const sun = light.sun, sunT = new T.Vector3(sun[0], sun[2], sun[1]);
     modelU.uSun.value.copy(sunT);
-    const near = Math.hypot(p.x - 0, p.y - 0) < 4000 && p.alt < 2500;
+    // each model is drawn within 4 km of the camera (the crew go as far as South Massif, 7.4 km from the lander)
+    let near = false;
+    for (const m of modelList) {
+      m.visible = m.userData.want !== false && Math.hypot(m.userData.at[0] - p.x, m.userData.at[1] - p.y) < 4000 && p.alt < 2500;
+      if (m.visible) { placeModel(m, p, camZ); near = true; }
+    }
     models.visible = near; terrainU.uModelShOn.value = terrainU.uFineOn.value = 0;
     if (near) {
-      for (const mdl of modelList) placeModel(mdl, p, camZ);
       // coarse map centred on whatever model is closest to the camera
-      const c = modelList.map(m => m.userData.at).sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y))[0];
+      const c = modelList.filter(m => m.visible).map(m => m.userData.at).sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y))[0];
       const cz = surfZ(c[0], c[1], cpu.sample(c[0], c[1])) - camZ, cen = new T.Vector3(c[0] - p.x, cz, c[1] - p.y);
-      shGroup.children.forEach((s, i) => { s.position.copy(modelList[i].position); s.quaternion.copy(modelList[i].quaternion); });
+      shGroup.children.forEach((s, i) => { s.visible = modelList[i].visible; s.position.copy(modelList[i].position); s.quaternion.copy(modelList[i].quaternion); });
       terrainU.uModelMat.value.copy(shadowPass(shRT, shCam, shScene, cen, 45, 70, sunT));
       terrainU.uModelSh.value = shRT.depthTexture; terrainU.uModelShOn.value = 1;
-      // fine map around Challenger alone, centred halfway up it, while the camera is within 250 m
-      const lm = modelList[0];
-      if (Math.hypot(p.x, p.y) < 250 && p.alt < 300) {
+      // fine map: around Challenger (and anyone beside it) while the camera is within 250 m of it; otherwise around the
+      // crew when they stand within 80 m, so their shadows (and the ones they cast on themselves) are crisp too
+      const lm = modelList[0], here = crew.filter(m => m.visible && Math.hypot(m.userData.at[0] - p.x, m.userData.at[1] - p.y) < 80);
+      let mid = null, half = 6.5, range = 8;
+      if (Math.hypot(p.x, p.y) < 250 && p.alt < 300) mid = new T.Vector3(0, lm.userData.h / 2, 0).applyQuaternion(lm.quaternion).add(lm.position);
+      else if (here.length) {
+        mid = new T.Vector3(); here.forEach(m => mid.add(m.position)); mid.divideScalar(here.length); mid.y += 1;
+        half = 1.6 + Math.max(...here.map(m => Math.hypot(m.position.x - mid.x, m.position.z - mid.z))); range = half + 2;
+      }
+      if (mid) {
         fineLM.position.copy(lm.position); fineLM.quaternion.copy(lm.quaternion);
-        const mid = new T.Vector3(0, lm.userData.h / 2, 0).applyQuaternion(lm.quaternion).add(lm.position);
-        terrainU.uFineMat.value.copy(shadowPass(fineRT, fineCam, fineScene, mid, 6.5, 8, sunT));
+        fineCrew.forEach((s, i) => { s.visible = crew[i].visible; s.position.copy(crew[i].position); s.quaternion.copy(crew[i].quaternion); });
+        terrainU.uFineMat.value.copy(shadowPass(fineRT, fineCam, fineScene, mid, half, range, sunT));
         terrainU.uFineSh.value = fineRT.depthTexture; terrainU.uFineOn.value = 1;
       }
       // texel sizes (for the normal offset) and depth biases: 0.17 m in the coarse map, 1.6 cm in the fine one
-      terrainU.uShParm.value.set(90 / 1024, 13 / 1024, 0.17 / 140, 0.016 / 16);
+      terrainU.uShParm.value.set(90 / 1024, 2 * half / 1024, 0.17 / 140, 0.016 / (2 * range));
     }
     terrainU.uSun.value.set(sun[0], sun[1], sun[2]); sunMat.uniforms.uDir.value.copy(sunT);
     renderer.render(scene, camera);
@@ -601,12 +675,26 @@ void main(){
       const det = suu * svv - suv * suv || 1; bx = (suh * svv - svh * suv) / det; by = (svh * suu - suh * suv) / det; z0 = mh - bx * mu - by * mv;
       drop = Math.min(0, ...feet.map(([u, v], i) => hs[i] - (z0 + bx * u + by * v)));
     }
-    nrm.set(-bx, 1, -by).normalize(); mdl.quaternion.setFromUnitVectors(yUp, nrm);
+    if (mdl.userData.upright) mdl.quaternion.setFromAxisAngle(yUp, -mdl.userData.face);   // people stand plumb, turned to face
+    else { nrm.set(-bx, 1, -by).normalize(); mdl.quaternion.setFromUnitVectors(yUp, nrm); }
     mdl.position.set(mx - p.x, surfZ(mx, my, z0 + drop) - camZ, my - p.y);
   }
   function setLight(id) {
     const l = LIGHTS.find(x => x.id === id); if (!l || l === light) return;
-    light = l; startBake(); bakeStep(Infinity);
+    light = l; startBake(); bakeStep(Infinity); applyCrew();
+  }
+  // where the crew stand: [{x, y, face}] in plane metres (face: 0 east, pi/2 south), one entry per astronaut
+  // ([Cernan, Schmitt]); a missing entry hides that one. Nobody is outside in the landing light.
+  let crewWant = [];
+  function setCrew(list) { crewWant = list || []; applyCrew(); }
+  function applyCrew() {
+    const out = light.id !== 'landing';
+    crew.forEach((m, i) => {
+      const c = crewWant[i]; m.userData.want = !!c && out; if (!c) return;
+      const f = c.face, cs = Math.cos(f), sn = Math.sin(f);
+      m.userData.at = [c.x, c.y]; m.userData.face = f;
+      m.userData.feet = [-0.13, 0.13].map(b => [0.06 * cs - b * sn, 0.06 * sn + b * cs]);   // boots: 6 cm forward, 13 cm either side
+    });
   }
   // test hook (headless checks): uniforms, the shadow atlas and its layout
   window.LunaValleyDev = { u: terrainU, renderer, get atlas() { return atlas; }, get rects() { return rects; }, redraw: () => { lastDraw = 0; }, models: modelList, sample: cpu.sample, surfZ, get lm() { return lmState; }, get lmReady() { return lmReady; } };
@@ -621,6 +709,6 @@ void main(){
   });
   return {
     get kind() { return mode; }, canvas, load, draw, path: cpu.path, sample: cpu.sample, get layers() { return cpu.layers; },
-    get lights() { return mode === 'gpu' ? LIGHTS : null; }, get lander() { return mode === 'gpu' ? lmState : 'simple'; }, get light() { return light; }, setLight, setRelief: k => { terrainU.uRelief.value = k; }, get baking() { return bakeQueue.length > 0; },
+    get lights() { return mode === 'gpu' ? LIGHTS : null; }, get lander() { return mode === 'gpu' ? lmState : 'simple'; }, setCrew: list => { if (mode === 'gpu') setCrew(list); }, get light() { return light; }, setLight, setRelief: k => { terrainU.uRelief.value = k; }, get baking() { return bakeQueue.length > 0; },
   };
 }
