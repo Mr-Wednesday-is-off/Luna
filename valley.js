@@ -35,19 +35,29 @@ window.Valley=function(canvas){
    await Promise.all([read(),read()]);harmonize(5);harmonize(6);visible=layers.length;
   })().catch(e=>{loading=null;throw e});
  }
- // The 0.5 m and 6 cm layers are invented detail. Keep only their small features (under about four cells of the layer
- // below) and rest them on that layer, so they cannot contradict the measured 5 m NAC terrain. Without this the 0.5 m
- // layer sets Challenger in a 6 m pit that the 5 m data does not show, and its edge becomes a 7 m step.
+ // The 0.5 m and 6 cm layers are invented detail. Keep only their small features (under about two cells of the layer
+ // below) and rest them on that layer, so they cannot contradict the measured 5 m NAC terrain. Raw, the 0.5 m layer put
+ // Challenger in a crater about 100 m wide and 14 m deep that the 5 m data does not show; its edge was a 7 m step.
  function harmonize(i){
-  const g=layers[i],c=layers[i-1],n=g.n,r=Math.max(2,Math.round(2*steps[i-1]/steps[i])),h=g.h,low=Float32Array.from(h),tmp=new Float32Array(n);
-  const blur=(get,set)=>{for(let line=0;line<n;line++){for(let pass=0;pass<2;pass++){let s=0;for(let k=-r;k<=r;k++)s+=get(line,Math.min(n-1,Math.max(0,k)));
-     for(let j=0;j<n;j++){tmp[j]=s/(2*r+1);s+=get(line,Math.min(n-1,j+r+1))-get(line,Math.max(0,j-r))}for(let j=0;j<n;j++)set(line,j,tmp[j])}}};
-  blur((l,j)=>low[l*n+j],(l,j,v)=>low[l*n+j]=v);blur((l,j)=>low[j*n+l],(l,j,v)=>low[j*n+l]=v);
+  const g=layers[i],c=layers[i-1],n=g.n,st=steps[i],r=Math.max(2,Math.round(steps[i-1]/st)),h=g.h,tmp=new Float32Array(n);
+  const blur=a=>{const out=Float32Array.from(a),run=(get,set)=>{for(let line=0;line<n;line++)for(let pass=0;pass<2;pass++){let s=0;for(let k=-r;k<=r;k++)s+=get(line,Math.min(n-1,Math.max(0,k)));
+     for(let j=0;j<n;j++){tmp[j]=s/(2*r+1);s+=get(line,Math.min(n-1,j+r+1))-get(line,Math.max(0,j-r))}for(let j=0;j<n;j++)set(line,j,tmp[j])}};
+    run((l,j)=>out[l*n+j],(l,j,v)=>out[l*n+j]=v);run((l,j)=>out[j*n+l],(l,j,v)=>out[j*n+l]=v);return out};
+  // The blue channel is shading baked from these heights: 2x vertical exaggeration, Sun in the east 35 degrees up,
+  // b = 8.5 + 211 x hillshade (fitted, r 0.91-0.92), plus a remainder that darkens hollows. Rebuilt below to match.
+  const S=[.819,0,.574],shade=a=>{const o=new Float32Array(n*n);for(let v=1;v<n-1;v++)for(let u=1;u<n-1;u++){const t=v*n+u,gx=(a[t+1]-a[t-1])/st,gy=(a[t+n]-a[t-n])/st;o[t]=Math.max(0,(S[2]-gx*S[0]-gy*S[1])/Math.sqrt(gx*gx+gy*gy+1))}return o};
+  const hs0=shade(h),low=blur(h);
   for(let v=0;v<n;v++)for(let u=0;u<n;u++){
-   const X=(u-n/2)*steps[i]*c.k+c.n/2,Y=(v-n/2)*steps[i]*c.k+c.n/2,a=X|0,b=Y|0,fx=X-a,fy=Y-b,t=a+b*c.n,
+   const X=(u-n/2)*st*c.k+c.n/2,Y=(v-n/2)*st*c.k+c.n/2,a=X|0,b=Y|0,fx=X-a,fy=Y-b,t=a+b*c.n,
    base=(c.h[t]*(1-fx)+c.h[t+1]*fx)*(1-fy)+(c.h[t+c.n]*(1-fx)+c.h[t+c.n+1]*fx)*fy;
-   h[v*n+u]=base+h[v*n+u]-low[v*n+u];
+   // the descent engine's exhaust swept the ground under Challenger: no invented relief within 6 m, full by 12 m
+   const rr=Math.hypot(u-n/2,v-n/2)*st,q=Math.min(1,Math.max(0,(rr-6)/6)),keep=q*q*(3-2*q);
+   h[v*n+u]=base+keep*(h[v*n+u]-low[v*n+u]);
   }
+  // shading: hillshade of the corrected heights, plus only the small-scale part of the old remainder (its grain)
+  const hs1=shade(h),rest=new Float32Array(n*n);for(let t=0;t<n*n;t++)rest[t]=g.b[t]-(8.5+211*hs0[t]);
+  const restLow=blur(rest);
+  for(let t=0;t<n*n;t++)g.b[t]=Math.max(0,Math.min(255,Math.round(8.5+211*hs1[t]+rest[t]-restLow[t])));
  }
  function sample(x,y,limit=6){
   const radius=Math.max(Math.abs(x),Math.abs(y));let l=0,w=1;
@@ -121,7 +131,8 @@ window.Valley=function(canvas){
   function model(X,Y,kind){
    const z=sample(X,Y),o=project(X,Y,z);
    if(!o||o[2]>1000||o[0]<-W||o[0]>2*W)return;
-   const P=(u,v,h)=>project(X+u,Y+v,z+h);
+   // points within a metre of the ground follow it, so footpads and wheels rest on the local surface
+   const P=(u,v,h)=>project(X+u,Y+v,(h<1&&(u||v)?z+(sample(X+u,Y+v)-z)*(1-h):z)+h);
    function poly(c,...vs){
     if(vs.some(v=>!v))return;ctx.fillStyle=c;ctx.beginPath();vs.forEach(([a,b])=>ctx.lineTo(a,b));ctx.closePath();ctx.fill()
    }

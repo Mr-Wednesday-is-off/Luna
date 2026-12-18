@@ -783,7 +783,7 @@ function drawEclipse(dtReal) {
 /* ---------------- loop & lifecycle ---------------- */
 let raf = 0, last = 0, roT = 0;
 function frame(now) {
-  raf = requestAnimationFrame(frame); const dt = Math.min((now - last) / 1000, 0.1); last = now;
+  raf = requestAnimationFrame(frame); const dt = Math.max(0, Math.min((now - last) / 1000, 0.1)); last = now;
   if (O.tab === 'system') {
     if (O.playing) { O.d += dt * O.speed; O.dirty = true; }
     if (O.dirty) { const st = render3D(); O.dirty = false; if (!O.playing || now - roT > 180) { readouts(st); roT = now; } }

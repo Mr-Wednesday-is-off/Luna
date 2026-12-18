@@ -212,7 +212,7 @@ body.cine #missionsButton{display:none}
 #flight17 .data{position:absolute;left:var(--pad);top:calc(12px + var(--exp-top));pointer-events:none;text-shadow:0 1px 5px #000}
 #flight17 .data b{font:500 clamp(20px,2vw,30px) ui-monospace,monospace;display:block}
 #sunPick{position:absolute;left:var(--pad);top:calc(76px + var(--exp-top));display:flex;flex-direction:column;align-items:flex-start;gap:5px;text-shadow:0 1px 5px #000}
-#missions #sunPick select{min-height:36px;padding:0 10px;max-width:46vw}#sunPick[hidden]{display:none}
+#missions #sunPick select{min-height:36px;padding:0 10px;max-width:46vw}#sunPick[hidden]{display:none}#missions #relief17{min-height:32px;padding:0 10px;border-radius:9px;border:1px solid #6098bf66;background:#0b1622cc;color:#c6e5ff;font:500 13px Jost,system-ui}#missions #relief17[aria-pressed=true]{background:#183049;border-color:#9bd8ffb0}
 #flight17 .console{display:flex;gap:16px;align-items:center;border-top:1px solid #fff4;padding-top:15px}
 #flight17 #flightText{font-size:clamp(14px,1.3vw,18px);color:#fff}
 #flight17 #expCue{width:100%;min-width:50px}#flight17 #expGo{flex:none}#flight17 #expLand{flex:none}#flight17 #expClock{white-space:nowrap;font:14px monospace}
@@ -1713,7 +1713,7 @@ function resize(){renderer.setSize(innerWidth,innerHeight,false);updateCamera();
 addEventListener('resize',resize);
 let lastT=performance.now(),camMoved=0;
 function frame(now){
-  const dt=Math.min(now-lastT,100);lastT=now;
+  const dt=Math.max(0,Math.min(now-lastT,100));lastT=now;
   if(S.chapter!=='atlas'||S.obs||S.expedition){requestAnimationFrame(frame);return}
   if(fly)stepFly(now);
   if(DESC)stepDescent(now);
@@ -1763,7 +1763,7 @@ window.lunarBridge={
 <div id="flight17">
 <canvas id="view17" aria-label="Taurus–Littrow flight and surface view. Drag to turn after landing."></canvas>
 <div class="data"><div class="key" id="leg17">Altitude</div><b id="alt17"></b></div>
-<label id="sunPick" hidden><span class="key">Sunlight</span><select id="sun17" aria-label="Sunlight"></select></label>
+<div id="sunPick" hidden><label for="sun17" class="key">Sunlight</label><select id="sun17" aria-label="Sunlight"></select><button id="relief17" aria-pressed="false" title="Lights every slope as if twice as steep, as the earlier renderer did. Shapes and shadows stay true.">Relief ×2</button></div>
 <div class="deck">
 <div class="key" id="phase17">Apollo 17 · December 1972</div>
 <h1 id="expTitle">Taurus–Littrow</h1><p id="flightText">Fly between the massifs to the last Apollo landing site.</p>

@@ -1359,7 +1359,7 @@ function bindPointer() {
 function frame(now) {
   if (!active) return;
   raf = requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now;
   if (sim && sim.ready && (S.run === 'run' || S.run === 'relax') && !S.paused) {
     if (S.replay) leaveReplay();
     // pacing: simulated time is never shown faster than paceCap() hours per real second. When the physics needs tiny

@@ -96,6 +96,8 @@ function sunUI(){const L=valley.lights,s=$('#sun17');$('#sunPick').hidden=!L;if(
  if(!s.options.length)s.innerHTML=L.map(l=>'<option value="'+l.id+'">'+l.label+' · Sun '+Math.round(l.el)+'° up</option>').join('');
  s.value=valley.light.id;s.title=valley.light.when}
 $('#sun17').onchange=e=>{valley.setLight(e.target.value);sunUI();dirty=true};
+// Relief x2: slopes lit as if twice as steep (lighting only), like the earlier renderer's baked shading
+$('#relief17').onclick=e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',on);valley.setRelief?.(on?2:1);dirty=true};
 $('#drive17').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);drive=true};
 $('#drive17').onkeydown=e=>{if(e.code==='Space'||e.code==='Enter')drive=true};
 $('#drive17').onkeyup=$('#drive17').onlostpointercapture=()=>{drive=false;dirty=true};
@@ -104,7 +106,7 @@ canvas.onpointermove=e=>{if(!drag||!rover)return;rover.yaw-=(e.clientX-drag[0])*
 canvas.onlostpointercapture=()=>{drag=null;dirty=true};
 function tick(now){
  if(!current)return;
- const dt=last?Math.min(.3,(now-last)/1000):0;last=now;
+ const dt=last?Math.max(0,Math.min(.3,(now-last)/1000)):0;last=now;
  if(current==='flight17'&&ready&&(play||dirty||drive)){
   if(play){u+=dt/duration;if(u>=1)station()}
   if(drive&&rover){

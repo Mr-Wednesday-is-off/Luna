@@ -411,7 +411,7 @@ function look() {
 }
 function frame(now) {
   if (!active) return;
-  const dt = Math.min(now - lastT, 100); lastT = now;
+  const dt = Math.max(0, Math.min(now - lastT, 100)); lastT = now;   // a frame's timestamp can precede the last clock reading after long work: never run time backwards
   // keep the 3D ground smooth: lower the drawing resolution after sustained slow frames, raise it back when there's headroom
   if (O.g3 && O.playing && !document.hidden) {
     O.slow = dt > 45 ? (O.slow || 0) + 1 : 0;
@@ -677,8 +677,9 @@ async function setSite(lat, lon, tok) {
   O.g3 = false; groundMesh.visible = true;
   bake3D(tok);
   const fine = Object.values(TT).some(v => v);
-  const rings = [...REGL.slice(1).map(r => (r.m_per_px || 474) + ' m'), '1.9 km'], ringTxt = rings.length > 1 ? rings.slice(0, -1).join(', ') + ' and ' + rings[rings.length - 1] : rings[0];
-  O.terrainNote = REG ? (REG.m_per_px ? `LROC stereo heights at ${REG.m_per_px} m here (${REG.name}), ${ringTxt} farther out` : `LOLA and Kaguya heights at about 474 m here (${REG.name}), and 1.9 km farther out`) : fine ? 'LOLA and Kaguya heights at about 1.9 km' : 'LOLA heights on a grid about 7.6 km apart';
+  const outer = fine ? '1.9 km' : '7.6 km';   // the 1.9 km tiles may be missing (offline file): name what actually loaded
+  const rings = [...REGL.slice(1).map(r => (r.m_per_px || 474) + ' m'), outer], ringTxt = rings.length > 1 ? rings.slice(0, -1).join(', ') + ' and ' + rings[rings.length - 1] : rings[0];
+  O.terrainNote = REG ? (REG.m_per_px ? `LROC stereo heights at ${REG.m_per_px} m here (${REG.name}), ${ringTxt} farther out` : `LOLA and Kaguya heights at about 474 m here (${REG.name}), and ${outer} farther out`) : fine ? 'LOLA and Kaguya heights at about 1.9 km' : 'LOLA heights on a grid about 7.6 km apart';
   // Open sky: the share of the overhead hemisphere not hidden by terrain. Each azimuth slice sees the sky from the
   // skyline up to the zenith, a solid angle proportional to 1 - sin(skyline).
   let f = 0; for (let i = 0; i < NAZ; i++) f += 1 - Math.sin(Math.max(0, O.hor.hor[i]) * DEG); O.skyOpen = f / NAZ;   // a skyline below level counts as level: the Moon's own body still hides the lower half

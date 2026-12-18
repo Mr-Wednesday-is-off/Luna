@@ -78,7 +78,7 @@ vec2 gradAt(vec2 p,float fp){vec2 g=vec2(0.0);float w=1.0,rad=max(abs(p.x),abs(p
     uShadow: { value: null }, uSRect: { value: Array.from({ length: NL }, () => new T.Vector4()) }, uShadowOn: { value: 0 },
     uCol: { value: null }, uColBox: { value: new T.Vector4(-20, 60, -14, 76) }, uWac: { value: null }, uWacBox: { value: new T.Vector4(17.5, 23, 28, 33.5) },
     uNac: { value: null }, uNacBox: { value: new T.Vector4(19.3906673, 21.3033847, 29.905747, 31.6578316) }, uAlbOn: { value: 0 },
-    uModelSh: { value: null }, uModelMat: { value: new T.Matrix4() }, uModelShOn: { value: 0 }, uDebug: { value: 0 },
+    uModelSh: { value: null }, uModelMat: { value: new T.Matrix4() }, uModelShOn: { value: 0 }, uDebug: { value: 0 }, uRelief: { value: 1 },
   };
   const terrainMat = new T.ShaderMaterial({
     uniforms: terrainU,
@@ -102,7 +102,7 @@ void main(){
     fragmentShader: `#include <common>
 #include <logdepthbuf_pars_fragment>
 ${LEVELS}
-uniform vec3 uSun;uniform float uK,uFill,uShadowOn,uAlbOn,uModelShOn,uDebug;uniform sampler2D uShadow,uCol,uWac,uNac,uModelSh;uniform vec4 uSRect[7],uColBox,uWacBox,uNacBox;uniform mat4 uModelMat;
+uniform vec3 uSun;uniform float uK,uFill,uShadowOn,uAlbOn,uModelShOn,uDebug,uRelief;uniform sampler2D uShadow,uCol,uWac,uNac,uModelSh;uniform vec4 uSRect[7],uColBox,uWacBox,uNacBox;uniform mat4 uModelMat;
 in vec3 vRel;in vec2 vXY;
 float sAt(int i,vec2 p){vec2 u=clamp(hUv(i,p),vec2(0.002),vec2(0.998));return texture(uShadow,uSRect[i].xy+u*uSRect[i].zw).r;}
 float shadowAt(vec2 p,float fp){float s=0.0,w=1.0,rad=max(abs(p.x),abs(p.y)),m;
@@ -150,6 +150,7 @@ void main(){
   float rad=max(abs(p.x),abs(p.y)),dk=(1.0-cover(5,rad))*(1.0-smoothstep(0.15,1.2,fp));
   if(dk>0.0)g+=dk*regolith(p,fp);
   float c=sqrt(max(RM*RM-dot(p,p),1.0));
+  g*=uRelief;   // 1 = true slopes; the Relief menu can double them in the lighting
   vec3 n=normalize(vec3(-(g.x-p.x/c),-(g.y-p.y/c),1.0));
   vec3 V=normalize(-vRel),L=uSun;
   // lunar photometry, as in the surface view (ground.js)
@@ -293,14 +294,14 @@ void main(){
     for (const s of [-1, 1]) { P.push(drum(0.06, s * 1.44, 3.54, 4.86, 0.62, 0.54, 7, SILVER, 1)); P.push(rod([0.2, s * 1.15, 4.9], [0.15, s * 1.65, 5.6], 0.062, '#efe7d1')); }
     P.push(rod([-0.65, 0, 6], [-0.65, 0, 7.1], 0.055, '#999999', 1)); P.push(drum(-0.65, 0, 6.72, 7.13, 0.13, 0.56, 9, SILVER, 1));   // rendezvous radar
     for (const s of [-1, 1]) P.push(rod([1.51, s * 0.2, 6], [1.47, s * 0.82, 6.84], 0.04, '#dddddd'));
-    return group(P, 0, 0);
+    const lm = group(P, 0, 0); lm.userData.feet = [0, 1, 2, 3].map(i => { const a = i * Math.PI / 2 + 0.45; return [4.3 * Math.cos(a), 4.3 * Math.sin(a)]; }); return lm;
   }
   function rover() {
     const P = [drum(0, 0, 0.35, 0.73, 1.4, 1.38, 4, GOLD2, 1, 1)];
     for (const u of [-1, 1]) for (const v of [-0.85, 0.85]) { const g = new T.CylinderGeometry(0.41, 0.41, 0.23, 12); g.rotateX(Math.PI / 2); g.translate(u, 0.41, v * 1.08); P.push(part(g, '#3a3a38')); }
     P.push(rod([0.9, 0, 0.62], [0.9, 0, 2], 0.06, WHITE)); P.push(drum(0.9, 0, 1.72, 2, 0.1, 0.43, 10, SILVER, 1));
     P.push(rod([-0.9, -0.4, 0.73], [-0.9, -0.4, 1.3], 0.05, '#cccccc')); P.push(drum(-0.9, -0.4, 1.25, 1.35, 0.25, 0.25, 8, '#cccccc'));
-    return group(P, 132, 43);
+    const r = group(P, 132, 43); r.userData.feet = [[-1, -0.92], [1, -0.92], [-1, 0.92], [1, 0.92]]; return r;
   }
   function alsep() { return group([drum(0, 0, 0, 0.55, 0.47, 0.43, 4, SILVER, 1, 1), rod([0, 0, 0], [0, 0, 1.65], 0.05, '#bbbbbb')], -192, -36); }
   function flag() {
@@ -487,11 +488,11 @@ void main(){
     const near = Math.hypot(p.x - 0, p.y - 0) < 4000 && p.alt < 2500;
     models.visible = near;
     if (near) {
-      for (const mdl of modelList) { const [mx, my] = mdl.userData.at; mdl.position.set(mx - p.x, surfZ(mx, my, cpu.sample(mx, my)) - camZ, my - p.y); }
+      for (const mdl of modelList) placeModel(mdl, p, camZ);
       // shadow map centred on whatever model is closest to the camera
       const c = modelList.map(m => m.userData.at).sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y))[0];
       const cz = surfZ(c[0], c[1], cpu.sample(c[0], c[1])) - camZ, cen = new T.Vector3(c[0] - p.x, cz, c[1] - p.y);
-      shGroup.children.forEach((s, i) => s.position.copy(modelList[i].position));
+      shGroup.children.forEach((s, i) => { s.position.copy(modelList[i].position); s.quaternion.copy(modelList[i].quaternion); });
       shCam.position.copy(cen).addScaledVector(sunT, 400); shCam.lookAt(cen); shCam.updateMatrixWorld(); shCam.updateProjectionMatrix();
       renderer.setRenderTarget(shRT); renderer.clear(); renderer.render(shScene, shCam); renderer.setRenderTarget(null);
       const mat = new T.Matrix4().multiplyMatrices(shCam.projectionMatrix, shCam.matrixWorldInverse);
@@ -503,12 +504,29 @@ void main(){
     renderer.render(scene, camera);
   }
 
+  // Rest a model on the ground: fit a plane through the terrain under its feet (footpads, wheels), tilt to it, and lower
+  // it until no foot floats (the rest press a few centimetres into the soil, as the real footpads did).
+  const yUp = new T.Vector3(0, 1, 0), nrm = new T.Vector3();
+  function placeModel(mdl, p, camZ) {
+    const [mx, my] = mdl.userData.at, feet = mdl.userData.feet;
+    let z0 = cpu.sample(mx, my), bx = 0, by = 0, drop = 0;
+    if (feet) {
+      const hs = feet.map(([u, v]) => cpu.sample(mx + u, my + v)), k = feet.length;
+      let su = 0, sv = 0, suu = 0, svv = 0, suv = 0, sh = 0, suh = 0, svh = 0;
+      feet.forEach(([u, v], i) => { su += u; sv += v; suu += u * u; svv += v * v; suv += u * v; sh += hs[i]; suh += u * hs[i]; svh += v * hs[i]; });
+      // least squares z = a + bx u + by v (the feet are symmetric about the centre, so the normal equations decouple when su = sv = 0)
+      const det = suu * svv - suv * suv || 1; bx = (suh * svv - svh * suv) / det; by = (svh * suu - suh * suv) / det; z0 = sh / k;
+      drop = Math.min(0, ...feet.map(([u, v], i) => hs[i] - (z0 + bx * u + by * v)));
+    }
+    nrm.set(-bx, 1, -by).normalize(); mdl.quaternion.setFromUnitVectors(yUp, nrm);
+    mdl.position.set(mx - p.x, surfZ(mx, my, z0 + drop) - camZ, my - p.y);
+  }
   function setLight(id) {
     const l = LIGHTS.find(x => x.id === id); if (!l || l === light) return;
     light = l; startBake(); bakeStep(Infinity);
   }
   // test hook (headless checks): uniforms, the shadow atlas and its layout
-  window.LunaValleyDev = { u: terrainU, renderer, get atlas() { return atlas; }, get rects() { return rects; }, redraw: () => { lastDraw = 0; } };
+  window.LunaValleyDev = { u: terrainU, renderer, get atlas() { return atlas; }, get rects() { return rects; }, redraw: () => { lastDraw = 0; }, models: modelList, sample: cpu.sample, surfZ };
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); ready = false; });
   canvas.addEventListener('webglcontextrestored', () => {
     for (const k in meshes) delete meshes[k];   // their arrays were freed after upload: build new ones
@@ -519,6 +537,6 @@ void main(){
   });
   return {
     get kind() { return mode; }, canvas, load, draw, path: cpu.path, sample: cpu.sample, get layers() { return cpu.layers; },
-    get lights() { return mode === 'gpu' ? LIGHTS : null; }, get light() { return light; }, setLight, get baking() { return bakeQueue.length > 0; },
+    get lights() { return mode === 'gpu' ? LIGHTS : null; }, get light() { return light; }, setLight, setRelief: k => { terrainU.uRelief.value = k; }, get baking() { return bakeQueue.length > 0; },
   };
 }
