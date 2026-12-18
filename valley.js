@@ -132,7 +132,8 @@ window.Valley=function(canvas){
    const z=sample(X,Y),o=project(X,Y,z);
    if(!o||o[2]>1000||o[0]<-W||o[0]>2*W)return;
    // points within a metre of the ground follow it, so footpads and wheels rest on the local surface
-   const P=(u,v,h)=>project(X+u,Y+v,(h<1&&(u||v)?z+(sample(X+u,Y+v)-z)*(1-h):z)+h);
+   // sg = -1 turns the model round (the lunar module is drawn with its hatch toward +x, and Challenger's faced west)
+   let sg=1;const P=(u,v,h)=>(u*=sg,v*=sg,project(X+u,Y+v,(h<1&&(u||v)?z+(sample(X+u,Y+v)-z)*(1-h):z)+h));
    function poly(c,...vs){
     if(vs.some(v=>!v))return;ctx.fillStyle=c;ctx.beginPath();vs.forEach(([a,b])=>ctx.lineTo(a,b));ctx.closePath();ctx.fill()
    }
@@ -146,8 +147,23 @@ window.Valley=function(canvas){
    const gold=['#cea04f','#ffda76','#9d581a','#573510','#815016','#f1ba57','#b86d18','#fff0c6'],metal=['#bcb9b0','#f1eee5','#83807a','#373635','#181818','#676865'];
    if(kind===0){
     poly('#0009',P(-2,-2,0),P(1,-2,0),P(-5,2,0),P(-16,3,0),P(-18,0,0));
+    sg=-1;
+    // windows, hatch and ladder face +x in the model (west once turned): drawn last when that side faces the camera,
+    // first otherwise, so the stages cover them (this renderer paints in order, without a depth buffer)
+    const front=sg*(x-X)>0,hatchSide=()=>{
+     for(let s of [-1,1]){
+      poly('#10141a',P(1.62,s*.2,5.08),P(1.54,s*1.12,5.02),P(1.68,s*.19,4.36));
+      rod(P(1.51,s*.2,6),P(1.47,s*.82,6.84),.04,'#ddd');
+     }
+     poly('#4b4b47',P(1.69,-.43,3.32),P(1.69,.43,3.32),P(1.73,.45,4.27),P(1.73,-.45,4.27));
+     poly('#b8b6ab',P(1.72,-.37,3.4),P(1.72,.37,3.4),P(1.75,.4,4.2),P(1.75,-.4,4.2));
+     for(let j=0;j<3;j++)rod(P(1.76,-.28,3.55+j*.1),P(1.76,.28,3.55+j*.1),.026,'#3e4444');
+     for(let v of [-.3,.3])rod(P(4.3,v,.28),P(2.15,v,3.2),.055,'#aea9a0');
+     for(let j=0;j<9;j++)rod(P(4.15-j*.22,-.27,.42+j*.27),P(4.15-j*.22,.27,.42+j*.27),.045,'#fff');
+    };
+    if(!front)hatchSide();
     drum(0,0,.35,1.4,.74,.36,10,metal);drum(0,0,1.2,2.94,2.17,2.14,8,gold);
-    for(let i=0;i<4;i++){const u=Math.cos(i*1.5708+.45),v=Math.sin(i*1.5708+.45);
+    for(let i=0;i<4;i++){const u=Math.cos(i*1.5708),v=Math.sin(i*1.5708);
      const end=P(u*4.3,v*4.3,.13);rod(P(1.9*u,1.9*v,2.7),end,.16,'#efcc84');
      for(const a of [-1,1])rod(P(1.7*u+a*v,1.7*v-a*u,1.1),P(3.67*u,3.67*v,.84),.07,'#fff2c5');
      drum(4.3*u,4.3*v,0,.16,.49,.38,8,gold);
@@ -156,7 +172,7 @@ window.Valley=function(canvas){
     if(o[2]<170){
      for(let i=0;i<8;i++){
       const a=i*Math.PI/4,b=a+Math.PI/4;
-      if((x-X)*Math.cos(a+.39)+(y-Y)*Math.sin(a+.39)<2)continue;
+      if(sg*((x-X)*Math.cos(a+.39)+(y-Y)*Math.sin(a+.39))<2)continue;
       const face=(t,h)=>P(2.16*(Math.cos(a)*(1-t)+Math.cos(b)*t),2.16*(Math.sin(a)*(1-t)+Math.sin(b)*t),h);
       for(let j=0;j<8;j++)for(let k=0;k<6;k++){
        let t=j/8,h=1.25+k*.27;
@@ -168,20 +184,12 @@ window.Valley=function(canvas){
     }
     drum(0,0,2.95,3.3,1.67,1.44,8,metal);
     drum(0,0,3.3,5.04,1.52,1.71,8,metal);drum(0,0,5.04,6.1,1.71,.85,8,metal);
-    for(let s of [-1,1]){
-     poly('#10141a',P(1.62,s*.2,5.08),P(1.54,s*1.12,5.02),P(1.68,s*.19,4.36));
-     rod(P(1.51,s*.2,6),P(1.47,s*.82,6.84),.04,'#ddd');
-    }
-    poly('#4b4b47',P(1.69,-.43,3.32),P(1.69,.43,3.32),P(1.73,.45,4.27),P(1.73,-.45,4.27));
-    poly('#b8b6ab',P(1.72,-.37,3.4),P(1.72,.37,3.4),P(1.75,.4,4.2),P(1.75,-.4,4.2));
-    for(let j=0;j<3;j++)rod(P(1.76,-.28,3.55+j*.1),P(1.76,.28,3.55+j*.1),.026,'#3e4444');
-    for(let v of [-.35,.35])rod(P(4.15,1.61+v,.28),P(2,1.61+v,3.2),.055,'#aea9a0');
+    if(front)hatchSide();
     for(let s of [-1,1]){
        drum(.06,s*1.44,3.54,4.86,.62,.54,7,metal);
        rod(P(.2,s*1.15,4.9),P(.15,s*1.65,5.6),.062,'#efe7d1');
     }
     rod(P(-.65,0,6),P(-.65,0,7.1),.055,'#999');drum(-.65,0,6.72,7.13,.13,.56,9,metal);
-    for(let j=0;j<9;j++)rod(P(4-j*.22,1.36,.42+j*.27),P(4-j*.22,1.86,.42+j*.27),.045,'#fff');
    }else if(kind===1){
     drum(0,0,.35,.73,1.4,1.38,4,gold);
     for(const u of [-1,1])for(const v of [-.85,.85])drum(u,v,.04,.66,.31,.31,8,['#272827','#545454']);

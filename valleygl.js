@@ -68,6 +68,19 @@ vec2 gradAt(vec2 p,float fp){vec2 g=vec2(0.0);float w=1.0,rad=max(abs(p.x),abs(p
   ${unroll('if(w>0.002){m=cover(@,rad)*allow(@,fp);if(m>0.0){g+=w*m*gAt(hT@,@,p,fp);w*=1.0-m;}}')}return g/(1.0-w);}
 `;
 
+  /* Shadows cast by the models: a sun's-eye depth map 90 m across around the nearest model (9 cm texels), and when the
+     camera is near Challenger a second one 13 m across around it alone (1.3 cm texels), so the ladder, struts and
+     antennas shadow the stage and the ground crisply. Each lookup steps a texel and a half off the surface toward
+     the Sun (normal offset), so surfaces do not shadow themselves. Outside the fine map's box the coarse one is used. */
+  const SHADOW_GLSL = `uniform float uModelShOn,uFineOn;uniform sampler2D uModelSh,uFineSh;uniform mat4 uModelMat,uFineMat;uniform vec4 uShParm;
+float pcf(sampler2D t,mat4 M,vec3 p,float bias){vec4 q=M*vec4(p,1.0);vec3 s=q.xyz*0.5+0.5;
+  if(any(lessThan(s,vec3(0.0)))||any(greaterThan(s,vec3(1.0))))return -1.0;
+  float v=0.0;for(int j=-1;j<=1;j++)for(int k=-1;k<=1;k++)v+=step(s.z-bias,texture(t,s.xy+vec2(j,k)/1024.0).r);return v/9.0;}
+float modelShadowAt(vec3 p,vec3 off){float f=-1.0;
+  if(uFineOn>0.5)f=pcf(uFineSh,uFineMat,p+off*uShParm.y*1.5,uShParm.w);
+  if(f<0.0&&uModelShOn>0.5)f=pcf(uModelSh,uModelMat,p+off*uShParm.x*1.5,uShParm.z);
+  return f<0.0?1.0:f;}`;
+
   /* ---------------- terrain material ---------------- */
   const terrainU = {
     hT0: { value: null }, hT1: { value: null }, hT2: { value: null }, hT3: { value: null }, hT4: { value: null }, hT5: { value: null }, hT6: { value: null },
@@ -79,6 +92,7 @@ vec2 gradAt(vec2 p,float fp){vec2 g=vec2(0.0);float w=1.0,rad=max(abs(p.x),abs(p
     uCol: { value: null }, uColBox: { value: new T.Vector4(-20, 60, -14, 76) }, uWac: { value: null }, uWacBox: { value: new T.Vector4(17.5, 23, 28, 33.5) },
     uNac: { value: null }, uNacBox: { value: new T.Vector4(19.3906673, 21.3033847, 29.905747, 31.6578316) }, uAlbOn: { value: 0 },
     uModelSh: { value: null }, uModelMat: { value: new T.Matrix4() }, uModelShOn: { value: 0 }, uDebug: { value: 0 }, uRelief: { value: 1 },
+    uFineSh: { value: null }, uFineMat: { value: new T.Matrix4() }, uFineOn: { value: 0 }, uShParm: { value: new T.Vector4(0.088, 0.0127, 0.0015, 0.0012) },
   };
   const terrainMat = new T.ShaderMaterial({
     uniforms: terrainU,
@@ -102,7 +116,8 @@ void main(){
     fragmentShader: `#include <common>
 #include <logdepthbuf_pars_fragment>
 ${LEVELS}
-uniform vec3 uSun;uniform float uK,uFill,uShadowOn,uAlbOn,uModelShOn,uDebug,uRelief;uniform sampler2D uShadow,uCol,uWac,uNac,uModelSh;uniform vec4 uSRect[7],uColBox,uWacBox,uNacBox;uniform mat4 uModelMat;
+uniform vec3 uSun;uniform float uK,uFill,uShadowOn,uAlbOn,uDebug,uRelief;uniform sampler2D uShadow,uCol,uWac,uNac;uniform vec4 uSRect[7],uColBox,uWacBox,uNacBox;
+${SHADOW_GLSL}
 in vec3 vRel;in vec2 vXY;
 float sAt(int i,vec2 p){vec2 u=clamp(hUv(i,p),vec2(0.002),vec2(0.998));return texture(uShadow,uSRect[i].xy+u*uSRect[i].zw).r;}
 float shadowAt(vec2 p,float fp){float s=0.0,w=1.0,rad=max(abs(p.x),abs(p.y)),m;
@@ -133,13 +148,7 @@ float albedoAt(vec2 p,float fp){
   float gk=1.0-smoothstep(0.05,0.3,fp);
   if(gk>0.0)a*=1.0+gk*(0.10*(vnoise(p*7.0)-0.5)+0.07*(vnoise(p*31.0)-0.5));
   return a;}
-float modelShadow(vec3 rel){
-  if(uModelShOn<0.5)return 1.0;
-  vec4 q=uModelMat*vec4(rel.x,rel.z,rel.y,1.0);vec3 s=q.xyz*0.5+0.5;
-  if(any(lessThan(s.xy,vec2(0.0)))||any(greaterThan(s.xy,vec2(1.0))))return 1.0;
-  float t=0.0,px=1.0/1024.0;
-  for(int j=-1;j<=1;j++)for(int k=-1;k<=1;k++)t+=step(s.z-0.0015,texture(uModelSh,s.xy+vec2(j,k)*px).r);
-  return t/9.0;}
+float modelShadow(vec3 rel){return modelShadowAt(vec3(rel.x,rel.z,rel.y),vec3(0.0));}
 void main(){
   #include <logdepthbuf_fragment>
   vec2 p=vXY;
@@ -188,35 +197,46 @@ void main(){
   const terrain = new T.Mesh(fan(2, 2).g, terrainMat); terrain.frustumCulled = false; scene.add(terrain);
 
   /* ---------------- models: lunar module, rover, experiments, flag, SEP transmitter ---------------- */
-  const modelMat = new T.ShaderMaterial({
-    side: T.DoubleSide, vertexColors: true,
-    uniforms: { uSun: { value: new T.Vector3() }, uK: { value: 0.25 }, uModelSh: { value: null }, uModelMat: { value: new T.Matrix4() }, uModelShOn: { value: 0 } },
-    vertexShader: `#include <common>
+  // Models share one shader. The home-made parts are flat-shaded with a colour and (shine, foil) per vertex; NASA's lunar
+  // module (SMOOTH) brings its own normals, an sRGB colour with flags (1 shiny, 2 foil, 4 decal) and decal coordinates.
+  const modelU = Object.assign({ uSun: { value: new T.Vector3() }, uK: { value: 0.25 }, uDecal: { value: null } },
+    { uModelSh: terrainU.uModelSh, uModelMat: terrainU.uModelMat, uModelShOn: terrainU.uModelShOn, uFineSh: terrainU.uFineSh, uFineMat: terrainU.uFineMat, uFineOn: terrainU.uFineOn, uShParm: terrainU.uShParm });
+  function modelShader(smooth) {
+    return new T.ShaderMaterial({
+      side: T.DoubleSide, vertexColors: !smooth, uniforms: modelU,
+      vertexShader: `#include <common>
 #include <logdepthbuf_pars_vertex>
-in vec2 shine;out vec3 vCol;out vec3 vPos;out vec2 vShine;
-void main(){vCol=color;vShine=shine;vec4 w=modelMatrix*vec4(position,1.0);vPos=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;
+${smooth ? 'in vec3 nrm;in vec4 cf;in vec2 duv;out vec3 vNrm;out vec2 vUv;' : 'in vec2 shine;'}
+out vec3 vCol;out vec3 vPos;out vec3 vObj;out vec3 vShine;
+void main(){
+  ${smooth ? 'float fl=floor(cf.a*255.0+0.5);vCol=pow(cf.rgb,vec3(2.2));vShine=vec3(mod(fl,2.0),step(1.5,mod(fl,4.0)),step(3.5,fl));vNrm=mat3(modelMatrix)*nrm;vUv=duv;'
+          : 'vCol=color;vShine=vec3(shine,0.0);'}
+  vObj=position;vec4 w=modelMatrix*vec4(position,1.0);vPos=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;
 #include <logdepthbuf_vertex>
 }`,
-    fragmentShader: `#include <common>
+      fragmentShader: `#include <common>
 #include <logdepthbuf_pars_fragment>
-uniform vec3 uSun;uniform float uK,uModelShOn;uniform sampler2D uModelSh;uniform mat4 uModelMat;
-in vec3 vCol;in vec3 vPos;in vec2 vShine;
+uniform vec3 uSun;uniform float uK;uniform sampler2D uDecal;
+${SHADOW_GLSL}
+in vec3 vCol;in vec3 vPos;in vec3 vObj;in vec3 vShine;${smooth ? 'in vec3 vNrm;in vec2 vUv;' : ''}
 float hash(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 void main(){
   #include <logdepthbuf_fragment>
-  vec3 n=normalize(cross(dFdx(vPos),dFdy(vPos))),V=normalize(-vPos);if(dot(n,V)<0.0)n=-n;
-  // crinkled foil: each small patch tilts a little
-  if(vShine.y>0.5){vec3 q=floor(vPos*9.0);n=normalize(n+0.22*(vec3(hash(q),hash(q+7.1),hash(q+3.7))-0.5));}
-  float sh=1.0;
-  if(uModelShOn>0.5){vec4 q=uModelMat*vec4(vPos,1.0);vec3 s=q.xyz*0.5+0.5;
-    if(all(greaterThan(s.xy,vec2(0.0)))&&all(lessThan(s.xy,vec2(1.0)))){float t=0.0;
-      for(int j=-1;j<=1;j++)for(int k=-1;k<=1;k++)t+=step(s.z-0.0012,texture(uModelSh,s.xy+vec2(j,k)/1024.0).r);sh=t/9.0;}}
+  vec3 fn=normalize(cross(dFdx(vPos),dFdy(vPos))),V=normalize(-vPos);
+  vec3 n=${smooth ? 'normalize(vNrm)' : 'fn'};if(dot(n,V)<0.0)n=-n;
+  vec3 col0=vCol;
+  ${smooth ? 'if(vShine.z>0.5)col0=pow(texture(uDecal,vUv).rgb,vec3(2.2));' : ''}
+  // crinkled foil: each small patch of the model tilts a little (fixed to the model, so it glints as you move)
+  if(vShine.y>0.5){vec3 q=floor(vObj*9.0);n=normalize(n+0.22*(vec3(hash(q),hash(q+7.1),hash(q+3.7))-0.5));}
+  float sh=modelShadowAt(vPos,dot(fn,uSun)<0.0?-fn:fn);
   float d=max(dot(n,uSun),0.0)*sh;
   vec3 hv=normalize(uSun+V);float sp=pow(max(dot(n,hv),0.0),vShine.x>0.5?60.0:12.0)*(vShine.x>0.5?2.4:0.25)*sh;
-  vec3 col=vCol*(d*uK*2.6+0.02)+vec3(1.0,0.97,0.9)*sp*uK*(vShine.y>0.5?vCol:vec3(0.8));
+  vec3 col=col0*(d*uK*2.6+0.02)+vec3(1.0,0.97,0.9)*sp*uK*(vShine.y>0.5?col0:vec3(0.8));
   col=1.0-exp(-col*2.2);gl_FragColor=vec4(pow(col,vec3(1.0/2.2)),1.0);
 }`,
-  });
+    });
+  }
+  const modelMat = modelShader(false), lmMat = modelShader(true);
   const sunMat = new T.ShaderMaterial({
     uniforms: { uDir: { value: new T.Vector3(0, 1, 0) } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
     vertexShader: `#include <common>
@@ -278,7 +298,7 @@ void main(){
     P.push(drum(0, 0, 0.35, 1.4, 0.74, 0.36, 10, '#5d5b57', 1));                       // descent engine bell
     P.push(drum(0, 0, 1.2, 2.94, 2.17, 2.14, 8, GOLD, 1, 1));                            // descent stage, gold foil
     for (let i = 0; i < 4; i++) {
-      const a = i * Math.PI / 2 + 0.45, u = Math.cos(a), v = Math.sin(a);
+      const a = i * Math.PI / 2, u = Math.cos(a), v = Math.sin(a);
       P.push(rod([1.9 * u, 1.9 * v, 2.7], [4.3 * u, 4.3 * v, 0.13], 0.16, GOLD2, 1));    // primary strut
       for (const s of [-1, 1]) P.push(rod([1.7 * u + s * v, 1.7 * v - s * u, 1.1], [3.67 * u, 3.67 * v, 0.84], 0.07, '#e8d6a8', 1));
       P.push(drum(4.3 * u, 4.3 * v, 0, 0.16, 0.49, 0.38, 10, GOLD, 1, 1));                // footpad
@@ -289,12 +309,14 @@ void main(){
     for (const s of [-1, 1]) P.push(quad([[1.62, s * 0.2, 5.08], [1.54, s * 1.12, 5.02], [1.68, s * 0.19, 4.36]], DARK, 1));   // windows
     P.push(quad([[1.72, -0.43, 3.32], [1.72, 0.43, 3.32], [1.76, 0.45, 4.27], [1.76, -0.45, 4.27]], '#4b4b47'));               // hatch
     P.push(quad([[1.75, -0.37, 3.4], [1.75, 0.37, 3.4], [1.78, 0.4, 4.2], [1.78, -0.4, 4.2]], '#b8b6ab'));
-    for (const d of [-0.35, 0.35]) P.push(rod([4.15, 1.61 + d, 0.28], [2.0, 1.61 + d, 3.2], 0.055, '#aea9a0', 1));          // ladder rails
-    for (let j = 0; j < 9; j++) P.push(rod([4 - j * 0.22, 1.36, 0.42 + j * 0.27], [4 - j * 0.22, 1.86, 0.42 + j * 0.27], 0.045, WHITE));
+    for (const d of [-0.3, 0.3]) P.push(rod([4.3, d, 0.28], [2.15, d, 3.2], 0.055, '#aea9a0', 1));          // ladder rails, on the forward leg
+    for (let j = 0; j < 9; j++) P.push(rod([4.15 - j * 0.22, -0.27, 0.42 + j * 0.27], [4.15 - j * 0.22, 0.27, 0.42 + j * 0.27], 0.045, WHITE));
     for (const s of [-1, 1]) { P.push(drum(0.06, s * 1.44, 3.54, 4.86, 0.62, 0.54, 7, SILVER, 1)); P.push(rod([0.2, s * 1.15, 4.9], [0.15, s * 1.65, 5.6], 0.062, '#efe7d1')); }
     P.push(rod([-0.65, 0, 6], [-0.65, 0, 7.1], 0.055, '#999999', 1)); P.push(drum(-0.65, 0, 6.72, 7.13, 0.13, 0.56, 9, SILVER, 1));   // rendezvous radar
     for (const s of [-1, 1]) P.push(rod([1.51, s * 0.2, 6], [1.47, s * 0.82, 6.84], 0.04, '#dddddd'));
-    const lm = group(P, 0, 0); lm.userData.feet = [0, 1, 2, 3].map(i => { const a = i * Math.PI / 2 + 0.45; return [4.3 * Math.cos(a), 4.3 * Math.sin(a)]; }); return lm;
+    // built with the hatch toward +x; Challenger's hatch and ladder faced west (Apollo Lunar Surface Journal), so turn it round
+    const lm = group(P, 0, 0); lm.geometry.rotateY(Math.PI);
+    lm.userData.feet = [[4.3, 0], [0, 4.3], [-4.3, 0], [0, -4.3]]; lm.userData.h = 7.13; return lm;
   }
   function rover() {
     const P = [drum(0, 0, 0.35, 0.73, 1.4, 1.38, 4, GOLD2, 1, 1)];
@@ -315,11 +337,23 @@ void main(){
   modelList.forEach(m => models.add(m));
 
   // sun's-eye depth map of the models, so they cast shadows on the ground and on each other
-  const shRT = new T.WebGLRenderTarget(1024, 1024, { minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthBuffer: true, format: T.RedFormat });
-  shRT.depthTexture = new T.DepthTexture(1024, 1024, T.UnsignedIntType);   // 9 cm texels over the 90 m square
+  function depthTarget() {
+    const rt = new T.WebGLRenderTarget(1024, 1024, { minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthBuffer: true, format: T.RedFormat });
+    rt.depthTexture = new T.DepthTexture(1024, 1024, T.UnsignedIntType); return rt;
+  }
+  const shRT = depthTarget(), fineRT = depthTarget();   // 90 m square (9 cm texels) and 13 m square (1.3 cm)
   const shCam = new T.OrthographicCamera(-45, 45, 45, -45, 1, 900), shScene = new T.Scene(), shGroup = new T.Group(); shScene.add(shGroup);
+  const fineCam = new T.OrthographicCamera(-6.5, 6.5, 6.5, -6.5, 1, 900), fineScene = new T.Scene();
   const depthMat = new T.MeshBasicMaterial({ colorWrite: false });
   modelList.forEach(m => { const c = new T.Mesh(m.geometry, depthMat); c.userData.at = m.userData.at; shGroup.add(c); });
+  const fineLM = new T.Mesh(modelList[0].geometry, depthMat); fineScene.add(fineLM);
+  // sun's-eye depth of one scene, half the square's side and the depth range (metres either side of the centre) given
+  function shadowPass(rt, cam, scn, cen, half, range, sunT) {
+    cam.left = cam.bottom = -half; cam.right = cam.top = half; cam.near = 400 - range; cam.far = 400 + range;
+    cam.position.copy(cen).addScaledVector(sunT, 400); cam.lookAt(cen); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+    renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scn, cam); renderer.setRenderTarget(null);
+    return new T.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+  }
   let shadowCentre = null;
 
   /* ---------------- terrain shadows, traced on the GPU into an atlas (half the grid resolution) ---------------- */
@@ -362,7 +396,7 @@ void main(){
   }
 
   /* ---------------- loading ---------------- */
-  let ready = false, loading = null;
+  let ready = false, loading = null, lmReady = null;
   function mips(h, n, off) {   // CPU mip chain (avoids needing float render targets for generateMipmap)
     const out = [{ data: off ? h.map(v => v - off) : h, width: n, height: n }];
     let src = out[0].data, w = n;
@@ -400,6 +434,44 @@ void main(){
   const blank = new T.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); blank.needsUpdate = true;
   terrainU.uCol.value = terrainU.uWac.value = terrainU.uNac.value = blank;
 
+  // NASA's Apollo Lunar Module (NASA 3D Resources), baked by tools/lm_model.py: scaled to true size, hatch to the west.
+  // It replaces the home-made Challenger once loaded; if anything fails, the home-made one stays.
+  let lmState = 'simple';
+  async function loadLM() {
+    try {
+      const r = await fetch('expedition/lm.bin.gz'); if (!r.ok) throw Error('HTTP ' + r.status);
+      let raw = await r.arrayBuffer(), b = new Uint8Array(raw, 0, 2);
+      if (b[0] === 0x1f && b[1] === 0x8b) {   // gzip, unless a server has already unpacked it
+        if (!window.DecompressionStream) throw Error('no DecompressionStream');
+        raw = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+      }
+      const dv = new DataView(raw);
+      if (String.fromCharCode(...new Uint8Array(raw, 0, 4)) !== 'LM01') throw Error('not an LM01 file');
+      const nV = dv.getUint32(4, true), nI = dv.getUint32(8, true), nPng = dv.getUint32(12, true), q = dv.getFloat32(16, true);
+      let o = 20;
+      const take = (C, n) => { const a = new C(raw, o, n); o += Math.ceil(a.byteLength / 4) * 4; return a; };
+      const p16 = take(Int16Array, nV * 3), nrm = take(Int8Array, nV * 3), cf = take(Uint8Array, nV * 4), uv = take(Uint16Array, nV * 2), idx = take(Uint16Array, nI);
+      const png = new Uint8Array(raw, o, nPng), pos = new Float32Array(nV * 3);
+      for (let i = 0; i < pos.length; i++) pos[i] = p16[i] * q;
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('nrm', new T.BufferAttribute(nrm, 3, true));
+      g.setAttribute('cf', new T.BufferAttribute(cf, 4, true)); g.setAttribute('duv', new T.BufferAttribute(uv, 2, true));
+      g.setIndex(new T.BufferAttribute(idx, 1));
+      modelU.uDecal.value = bitmapTex(await createImageBitmap(new Blob([png], { type: 'image/png' }), { colorSpaceConversion: 'none' }));
+      // the four footpads: the lowest 15 cm of the model, one cluster per leg
+      const feet = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([ax, az]) => {
+        let sx = 0, sz = 0, k = 0;
+        for (let i = 0; i < nV; i++) { const x = pos[3 * i], y = pos[3 * i + 1], z = pos[3 * i + 2]; if (y < 0.15 && x * ax + z * az > 3) { sx += x; sz += z; k++; } }
+        return [sx / k, sz / k];
+      });
+      let top = 0; for (let i = 1; i < pos.length; i += 3) top = Math.max(top, pos[i]);
+      const lm = modelList[0];
+      lm.geometry = shGroup.children[0].geometry = fineLM.geometry = g; lm.material = lmMat;
+      lm.userData.feet = feet; lm.userData.h = top; lmState = 'nasa';
+      renderer.compile(scene, camera);
+    } catch (e) { lmState = 'simple'; console.warn('Expeditions: NASA lunar module not loaded, keeping the simple one.', e); }
+  }
+
   function load(progress) {
     if (loading) return loading;
     return loading = (async () => {
@@ -428,6 +500,7 @@ void main(){
       const bad = renderer.info.programs?.find(p => p.diagnostics && !p.diagnostics.runnable);
       if (bad) throw Error('shader failed to compile');
       ready = true;
+      lmReady = loadLM();   // in the background: the flight starts with the simple model if this is slow
     })().catch(e => {
       if (!cpu.layers.length || cpu.layers.length < NL) { loading = null; throw e; }
       // the terrain is decoded but the GPU path failed: draw with valley.js on the spare canvas, keep this one for input
@@ -484,22 +557,28 @@ void main(){
 
     // models, placed relative to the camera; only drawn when near enough to matter
     const sun = light.sun, sunT = new T.Vector3(sun[0], sun[2], sun[1]);
-    modelMat.uniforms.uSun.value.copy(sunT);
+    modelU.uSun.value.copy(sunT);
     const near = Math.hypot(p.x - 0, p.y - 0) < 4000 && p.alt < 2500;
-    models.visible = near;
+    models.visible = near; terrainU.uModelShOn.value = terrainU.uFineOn.value = 0;
     if (near) {
       for (const mdl of modelList) placeModel(mdl, p, camZ);
-      // shadow map centred on whatever model is closest to the camera
+      // coarse map centred on whatever model is closest to the camera
       const c = modelList.map(m => m.userData.at).sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y))[0];
       const cz = surfZ(c[0], c[1], cpu.sample(c[0], c[1])) - camZ, cen = new T.Vector3(c[0] - p.x, cz, c[1] - p.y);
       shGroup.children.forEach((s, i) => { s.position.copy(modelList[i].position); s.quaternion.copy(modelList[i].quaternion); });
-      shCam.position.copy(cen).addScaledVector(sunT, 400); shCam.lookAt(cen); shCam.updateMatrixWorld(); shCam.updateProjectionMatrix();
-      renderer.setRenderTarget(shRT); renderer.clear(); renderer.render(shScene, shCam); renderer.setRenderTarget(null);
-      const mat = new T.Matrix4().multiplyMatrices(shCam.projectionMatrix, shCam.matrixWorldInverse);
-      terrainU.uModelMat.value.copy(mat); modelMat.uniforms.uModelMat.value.copy(mat);
-      terrainU.uModelSh.value = modelMat.uniforms.uModelSh.value = shRT.depthTexture;
-      terrainU.uModelShOn.value = modelMat.uniforms.uModelShOn.value = 1;
-    } else terrainU.uModelShOn.value = 0;
+      terrainU.uModelMat.value.copy(shadowPass(shRT, shCam, shScene, cen, 45, 70, sunT));
+      terrainU.uModelSh.value = shRT.depthTexture; terrainU.uModelShOn.value = 1;
+      // fine map around Challenger alone, centred halfway up it, while the camera is within 250 m
+      const lm = modelList[0];
+      if (Math.hypot(p.x, p.y) < 250 && p.alt < 300) {
+        fineLM.position.copy(lm.position); fineLM.quaternion.copy(lm.quaternion);
+        const mid = new T.Vector3(0, lm.userData.h / 2, 0).applyQuaternion(lm.quaternion).add(lm.position);
+        terrainU.uFineMat.value.copy(shadowPass(fineRT, fineCam, fineScene, mid, 6.5, 8, sunT));
+        terrainU.uFineSh.value = fineRT.depthTexture; terrainU.uFineOn.value = 1;
+      }
+      // texel sizes (for the normal offset) and depth biases: 0.17 m in the coarse map, 1.6 cm in the fine one
+      terrainU.uShParm.value.set(90 / 1024, 13 / 1024, 0.17 / 140, 0.016 / 16);
+    }
     terrainU.uSun.value.set(sun[0], sun[1], sun[2]); sunMat.uniforms.uDir.value.copy(sunT);
     renderer.render(scene, camera);
   }
@@ -512,10 +591,12 @@ void main(){
     let z0 = cpu.sample(mx, my), bx = 0, by = 0, drop = 0;
     if (feet) {
       const hs = feet.map(([u, v]) => cpu.sample(mx + u, my + v)), k = feet.length;
-      let su = 0, sv = 0, suu = 0, svv = 0, suv = 0, sh = 0, suh = 0, svh = 0;
-      feet.forEach(([u, v], i) => { su += u; sv += v; suu += u * u; svv += v * v; suv += u * v; sh += hs[i]; suh += u * hs[i]; svh += v * hs[i]; });
-      // least squares z = a + bx u + by v (the feet are symmetric about the centre, so the normal equations decouple when su = sv = 0)
-      const det = suu * svv - suv * suv || 1; bx = (suh * svv - svh * suv) / det; by = (svh * suu - suh * suv) / det; z0 = sh / k;
+      // least squares z = z0 + bx u + by v, on deviations from the means (heights here are about -2.6 km, so an
+      // uncentred fit would turn a few centimetres of asymmetry in the feet into metres of tilt)
+      let mu = 0, mv = 0, mh = 0; feet.forEach(([u, v], i) => { mu += u / k; mv += v / k; mh += hs[i] / k; });
+      let suu = 0, svv = 0, suv = 0, suh = 0, svh = 0;
+      feet.forEach(([u, v], i) => { const du = u - mu, dv = v - mv, dh = hs[i] - mh; suu += du * du; svv += dv * dv; suv += du * dv; suh += du * dh; svh += dv * dh; });
+      const det = suu * svv - suv * suv || 1; bx = (suh * svv - svh * suv) / det; by = (svh * suu - suh * suv) / det; z0 = mh - bx * mu - by * mv;
       drop = Math.min(0, ...feet.map(([u, v], i) => hs[i] - (z0 + bx * u + by * v)));
     }
     nrm.set(-bx, 1, -by).normalize(); mdl.quaternion.setFromUnitVectors(yUp, nrm);
@@ -526,17 +607,18 @@ void main(){
     light = l; startBake(); bakeStep(Infinity);
   }
   // test hook (headless checks): uniforms, the shadow atlas and its layout
-  window.LunaValleyDev = { u: terrainU, renderer, get atlas() { return atlas; }, get rects() { return rects; }, redraw: () => { lastDraw = 0; }, models: modelList, sample: cpu.sample, surfZ };
+  window.LunaValleyDev = { u: terrainU, renderer, get atlas() { return atlas; }, get rects() { return rects; }, redraw: () => { lastDraw = 0; }, models: modelList, sample: cpu.sample, surfZ, get lm() { return lmState; }, get lmReady() { return lmReady; } };
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); ready = false; });
   canvas.addEventListener('webglcontextrestored', () => {
     for (const k in meshes) delete meshes[k];   // their arrays were freed after upload: build new ones
     terrain.geometry = fan(2, 2).g;
     for (let i = 0; i < NL; i++) if (terrainU['hT' + i].value) terrainU['hT' + i].value.needsUpdate = true;
     for (const k of ['uCol', 'uWac', 'uNac']) if (terrainU[k].value) terrainU[k].value.needsUpdate = true;
+    if (modelU.uDecal.value) modelU.uDecal.value.needsUpdate = true;
     startBake(); ready = !!atlas;
   });
   return {
     get kind() { return mode; }, canvas, load, draw, path: cpu.path, sample: cpu.sample, get layers() { return cpu.layers; },
-    get lights() { return mode === 'gpu' ? LIGHTS : null; }, get light() { return light; }, setLight, setRelief: k => { terrainU.uRelief.value = k; }, get baking() { return bakeQueue.length > 0; },
+    get lights() { return mode === 'gpu' ? LIGHTS : null; }, get lander() { return mode === 'gpu' ? lmState : 'simple'; }, get light() { return light; }, setLight, setRelief: k => { terrainU.uRelief.value = k; }, get baking() { return bakeQueue.length > 0; },
   };
 }

@@ -1394,6 +1394,7 @@ function aboutHTML(){setTimeout(appBox,0);return `<h2>The Moon, by the numbers</
 <li>Shape and relief: LOLA laser altimeter grid at 16 pixels per degree (≈1.9 km/px), used for surface normals, true-scale displacement and cast shadows.</li>
 <li>Lighting: McEwen's lunar-Lambert photometric law plus an opposition-surge term, calibrated so a half Moon is ~8% as bright as full, matching measured values.</li>
 <li>Names: IAU Gazetteer. Landing coordinates: LROC surveys and mission releases; crash sites approximate.</li>
+<li>Expeditions' lunar module: NASA's Apollo Lunar Module model (NASA 3D Resources, Ames Research Center), scaled to true size and turned to face west as Challenger did.</li>
 <li>Tonight's Moon (View tab) uses the real phase, libration, the Sun's true height above the lunar equator and the Moon's tilt on the sky for any date and place. It agrees with the worked example in Meeus's <i>Astronomical Algorithms</i> to within 0.03°. The manual Sun slider keeps the Sun over the equator. Not modelled: detail finer than the data.</li></ul></details>`}
 $('#aboutBtn').onclick=()=>{if(S.obs&&window.LunaObs)return window.LunaObs.about();if(S.chapter==='orbit'&&window.LunaOrbit)return window.LunaOrbit.about();if(S.chapter==='origin'&&window.LunaOrigin)return window.LunaOrigin.about();S.sel=null;moonU.selR.value=0;moonU.selMaskOn.value=0;openInfo(aboutHTML())};
 /* ---------- Tonight's Moon: real phase, libration and orientation for a date and place ----------
@@ -1770,7 +1771,7 @@ window.lunarBridge={
 <div class="console"><button class="prime" id="expGo">Begin descent</button><input id="expCue" aria-label="Flight progress" type="range" min="0" max="1000" value="0"><span id="expClock"></span><button id="expLand">Touch down</button></div>
 </div>
 <div class="journey" hidden><div class="key" id="loc17"></div><h2 id="stop17"></h2><p id="driveHint">Drag to turn. Hold Drive to follow your heading.</p>
-<div class="rowx"><button id="drive17" class="prime" style="touch-action:none;user-select:none">Drive</button><button id="return17">To lander</button><button id="routes17">Traverses</button><button id="sky17">Sky observer</button><button id="again17">Replay</button></div><small>Illustrative equipment and ground detail below 5 m. The rover shows the final parking location.</small></div>
+<div class="rowx"><button id="drive17" class="prime" style="touch-action:none;user-select:none">Drive</button><button id="return17">To lander</button><button id="routes17">Traverses</button><button id="sky17">Sky observer</button><button id="again17">Replay</button></div><small id="gearNote">Illustrative equipment and ground detail below 5 m. The rover shows the final parking location.</small></div>
 </div>
 <div id="rover17" class="expPane" hidden><div class="split">
 <div class="group"><div class="plot"><canvas width="940" height="940" id="evaMap" aria-label="Map of the valley. Tap a numbered station."></canvas></div><small>LROC elevation and imagery · north up · lines connect documented stops and approximate the route.</small></div>

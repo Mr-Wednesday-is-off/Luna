@@ -80,9 +80,12 @@ const duration=44;
 function station(i=0){
  play=auto=false;u=1;const [name,lat,lon]=stops[i],[x,y]=xy(lat,lon);
  const gear=i>=10;
- rover={x:gear?x+10:i?x:19,y,alt:1.7,yaw:gear||!i?Math.PI*1.5:Math.atan2(-x,y),pitch:.045};
+ // at the lander: stand 16 m to the southwest, where the ladder (on the west leg, as Challenger's was) and the sunlit side both show
+ rover=i?{x:gear?x+10:x,y,alt:1.7,yaw:gear?Math.PI*1.5:Math.atan2(-x,y),pitch:.045}:{x:-12,y:y+10,alt:1.7,yaw:Math.atan2(12,10),pitch:.06};
+ $('#gearNote').textContent=valley.lander==='nasa'?'The lander is NASA\'s 3D model at true size. Other equipment and ground detail below 5 m are illustrative; the rover shows its final parking place.':'Illustrative equipment and ground detail below 5 m. The rover shows the final parking location.';
  $('#stop17').textContent=name;$('.journey').hidden=false;$('#flight17 .deck').hidden=true;$('#flight17').classList.add('stop');dirty=true;
 }
+window.LunaExpDev={pose:p=>{if(!rover)station();Object.assign(rover,p);dirty=true}};   // test hook (headless checks): place the surface camera
 function reset(){u=0;rover=null;$('.journey').hidden=true;$('#flight17 .deck').hidden=false;$('#flight17').classList.remove('stop');dirty=true}
 $('#expGo').onclick=()=>{if(!ready){auto=!auto;$('#expGo').textContent=auto?'Pause':'Begin descent';return}play=!play;dirty=true};
 $('#expLand').onclick=()=>{station();auto=false};
