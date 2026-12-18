@@ -439,12 +439,14 @@ void main(){
   let lmState = 'simple';
   async function loadLM() {
     try {
-      const r = await fetch('expedition/lm.bin.gz'); if (!r.ok) throw Error('HTTP ' + r.status);
-      let raw = await r.arrayBuffer(), b = new Uint8Array(raw, 0, 2);
-      if (b[0] === 0x1f && b[1] === 0x8b) {   // gzip, unless a server has already unpacked it
-        if (!window.DecompressionStream) throw Error('no DecompressionStream');
-        raw = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-      }
+      // the bytes are the RGB pixels of a PNG (as the height grids are); the first four give the length of the rest
+      const r = await fetch('expedition/lm.png'); if (!r.ok) throw Error('HTTP ' + r.status);
+      const bm = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+      const cv = document.createElement('canvas'); cv.width = bm.width; cv.height = bm.height;
+      const c2 = cv.getContext('2d', { willReadFrequently: true }); c2.drawImage(bm, 0, 0); bm.close();
+      const px = c2.getImageData(0, 0, cv.width, cv.height).data, rgb = new Uint8Array(px.length / 4 * 3);
+      for (let i = 0, j = 0; i < px.length; i += 4, j += 3) { rgb[j] = px[i]; rgb[j + 1] = px[i + 1]; rgb[j + 2] = px[i + 2]; }
+      const len = rgb[0] | rgb[1] << 8 | rgb[2] << 16 | rgb[3] << 24, raw = rgb.slice(4, 4 + len).buffer;
       const dv = new DataView(raw);
       if (String.fromCharCode(...new Uint8Array(raw, 0, 4)) !== 'LM01') throw Error('not an LM01 file');
       const nV = dv.getUint32(4, true), nI = dv.getUint32(8, true), nPng = dv.getUint32(12, true), q = dv.getFloat32(16, true);
