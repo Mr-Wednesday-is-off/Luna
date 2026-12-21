@@ -28,6 +28,23 @@ const stops=[
  ['Rover parking',20.18948,30.77634,'Cernan parked the rover east of Challenger so its television camera could follow liftoff.','140-21369'],
  ['Flag',20.19151,30.77149,'The crew raised the flag a short walk north of the lunar module.','140-21366']
 ];
+// The story on each stop's card (sources in VALIDATION.md)
+const stories=[
+ 'They stayed three days and spent 22 hours outside, longer than any other Apollo crew. Cernan was the last one back up the ladder. No one has walked on the Moon since.',
+ 'Before setting off, Cernan caught a hammer from his pocket on the rover\'s fender and tore it off. His tape repair failed on this first trip, and the wheel showered them with dust. The next morning they made a new fender from four taped-together maps.',
+ 'This was the farthest they went from the lander. The boulder in front of you stands for the first one they sampled: about 2 m across, 1 m high, and made of layers. Another boulder gave them dunite, a rare rock that formed deep inside the young Moon.',
+ 'Schmitt lost his balance here and tumbled into the dust. Mission Control joked that the Houston ballet had called for him, so the spot is known as Ballet Crater. The bottom half of the core was sealed on the Moon and kept shut until March 2022, when scientists had better tools to study it.',
+ 'Walking toward the big boulder, Schmitt saw that his boots had turned up orange soil. He lifted his gold visor to be sure the color was real. The patch was about 1 m wide and 4 m long, so he dug a trench across it. The color comes from tiny beads of glass, sprayed out by a fountain of lava about 3.6 billion years ago. Much later, the impact that made Shorty dug them up again.',
+ 'Camelot is the largest crater they visited. The impact threw these blocks of old lava up from under the valley floor. The crew chipped pieces off the boulders and scooped soil from the top of one.',
+ 'Before it broke, this rock was about 18 m long, bigger than a city bus. The gap between the two halves is about 1 m wide. Cernan later wished he had written his daughter\'s name in the dust on it. Astronaut Alan Bean painted it with her name there, and people now call it Tracy\'s Rock.',
+ 'A quick stop. The boulder in front of you is about 3 m across. It holds chunks of very old rock, caught inside younger rock that was melted by a giant impact.',
+ 'On the way back down to the rover, Schmitt hopped from side to side and pretended to ski, making the swooshing sounds himself. "Little hard to get a good hip rotation," he said.',
+ 'Schmitt named this crater after the pen name of a Harvard professor who wrote joke science papers. They expected the impact to have dug up lava from below. Instead they found crumbly rock made of soil that impacts had squeezed together.',
+ 'These instruments measured heat leaking out of the Moon, its very thin gases, and shaking in the ground. NASA switched the station off in 1977.',
+ 'Moon soil is so dry that radio waves pass a long way through it. Tests like this one helped show how little water the ground here holds.',
+ 'A controller in Houston tilted this camera by remote control to follow the lander up. He had to send each command early, because radio signals take over a second to reach the Moon. Near here, Cernan wrote his daughter Tracy\'s initials in the dust.',
+ 'This flag had hung in Mission Control since Apollo 11, the first Moon landing. The crew carried it here for the last one.'
+];
 const routes=[[0,1,0],[0,2,3,4,5,0],[0,6,7,8,9,0],[0,10,11,12,13]];
 // Rockier ground round some stops, going by what the crew met there (see the stories above): [stop, radius m, extra rocks]
 const ROCKY=[[2,160,2],[4,110,.6],[5,130,4],[6,190,2.5],[7,150,1.5],[8,120,.5],[9,110,2.5]];
@@ -91,7 +108,18 @@ function speed(now,moving){
 // the picture); at Challenger they are at the foot of the ladder and by the equipment bay. The renderer hides them in
 // the landing light: nobody went outside until about four hours after touchdown.
 let atStop=0,stopCam=null;
+// Stops with something particular to see. Offsets are metres east and south of the station. The camera and crew are
+// placed round it; its size follows the record, its exact spot and shape are approximate.
+// Shorty: the strip runs along the crest of the south rim, which here heads southeast (its trench ran SW-NE).
+const SCENES={
+ 2:{blocks:[[2,-7,1,.8,.4,1,.3]],cam:[0,0],look:[2,-7],crew:[[4.6,-8.6],[.1,-6.4]]},
+ 4:{orange:[5,-17,.49],blocks:[[-3.4,-21.4,2,.8,.5,1.9,.6]],cam:[8.2,-10.6],look:[4.2,-18],crew:[[-.4,-18.4],[4.6,-19.2]]},
+ 6:{blocks:[[-3.4,-20,4.7,.72,.15,5,.8],[-2.4,-14.1,4.1,.68,.1,4.2,.55],[5.4,-21.5,2.6,.8,.9,3,.8],[7,-7.6,1.7,.8,2,1.7,.3]],cam:[15,-13.6],look:[-1,-18.4],crew:[[4.6,-10.6],[3.6,-17.6]]},
+ 7:{blocks:[[1.5,-8,1.55,.85,.7,1.7,.8]],cam:[0,0],look:[1.5,-8],crew:[[4.8,-9.4],[-1.3,-7]]}
+};
+const at=(i,d)=>{const [x,y]=xy(stops[i][1],stops[i][2]);return[x+d[0],y+d[1]]};
 function crewFor(i,r){
+ const S=SCENES[i];if(S)return S.crew.map(c=>{const [x,y]=at(i,c),[lx,ly]=at(i,S.orange||S.blocks[0]);return{x,y,face:Math.atan2(ly-y,lx-x)}});
  const fx=Math.sin(r.yaw),fy=-Math.cos(r.yaw),rx=-fy,ry=fx,s=i%2?-1:1,face=(dx,dy)=>Math.atan2(dy,dx);
  if(i===0)return[{x:-5.3,y:.9,face:face(-6.7,9.1)},{x:-3.3,y:-3.6,face:face(3.3,3.6)}];
  if(i===13){const [x,y]=xy(stops[i][1],stops[i][2]);return[null,{x:x-.75,y:y+.25,face:face(.3,1)}]}
@@ -105,7 +133,7 @@ function crewUpdate(){
  // kept to four short lines: the stop card scrolls beyond that
  $('#gearNote').textContent=!g?'Illustrative equipment and ground detail below 5 m. The rover shows the final parking location.'
   :(landing?'No one is outside yet: choose a moonwalk under Sunlight to see the crew. ':'')+(nasa?'Lander: NASA\'s model at true size. ':'')
-  +(landing?'Other equipment':'The astronauts'+(nasa?', other':',')+' equipment')+', rocks and small craters are illustrative'+(landing?'.':'; the rover is where it was finally parked.');
+  +(landing?'Other equipment':'The astronauts'+(nasa?', other':',')+' equipment')+', rocks and small craters are illustrative'+(landing?'.':SCENES[atStop]?.orange?'. The orange patch is true to size; its exact spot is approximate.':SCENES[atStop]?'. The named boulder is true to size, not to shape.':'; the rover is where it was finally parked.');
 }
 function station(i=0){
  play=auto=false;u=1;const [name,lat,lon]=stops[i],[x,y]=xy(lat,lon);
@@ -113,12 +141,16 @@ function station(i=0){
  // at the lander: stand 16 m to the southwest, where the ladder (on the west leg, as Challenger's was) and the sunlit side both show
  // equipment: stand 10 m east, looking west; the flag's cloth runs east-west, so look at it from the south instead
  rover=i===13?{x:x+.75,y:y+9,alt:1.7,yaw:0,pitch:.06}:i?{x:gear?x+10:x,y,alt:1.7,yaw:gear?Math.PI*1.5:Math.atan2(-x,y),pitch:.045}:{x:-12,y:y+10,alt:1.7,yaw:Math.atan2(12,10),pitch:.06};
+ const S=SCENES[i];if(S){const [cx,cy]=at(i,S.cam),[lx,ly]=at(i,S.look);Object.assign(rover,{x:cx,y:cy,yaw:Math.atan2(lx-cx,cy-ly)})}
  // look at the crew: on a slope they stand higher or lower than the camera
- if(i&&i<10&&valley.ground){const c=crewFor(i,rover)[1],g=valley.ground(c.x,c.y),e=valley.ground(x,y);if(g!=null)rover.pitch=clamp((g-e-.7)/Math.hypot(c.x-x,c.y-y)+.13,-.3,.3)}
+ if(i&&i<10&&valley.ground){const c=crewFor(i,rover)[1],g=valley.ground(c.x,c.y),e=valley.ground(rover.x,rover.y);if(g!=null)rover.pitch=clamp((g-e-.7)/Math.hypot(c.x-rover.x,c.y-rover.y)+(S?.orange?.02:.13),-.3,.3);
+  if(innerWidth<innerHeight)rover.pitch-=S?.orange?.22:.12}   // a phone's card covers the lower part of the view
  atStop=i;stopCam={...rover};crewUpdate();
- $('#stop17').textContent=name;$('.journey').hidden=false;$('#flight17 .deck').hidden=true;$('#flight17').classList.add('stop');dirty=true;
+ $('#stop17').textContent=name;$('#lead17').textContent=stops[i][3];$('#lead17').hidden=$('#story17').hidden=false;$('#story17 p').textContent=stories[i];$('#story17').open=innerWidth>760&&innerHeight>620;$('.journey').scrollTop=0;$('.journey').hidden=false;$('#flight17 .deck').hidden=true;$('#flight17').classList.add('stop');dirty=true;
 }
 valley.setPatches?.(ROCKY.map(([i,r,m])=>{const [x,y]=xy(stops[i][1],stops[i][2]);return{x,y,r,m}}));
+{const all=Object.entries(SCENES),o=SCENES[4].orange,[ox,oy]=at(4,o);
+ valley.setFeatures?.({orange:{x:ox,y:oy,a:o[2]},blocks:all.flatMap(([i,S])=>S.blocks.map(b=>{const [x,y]=at(+i,b);return{x,y,a:b[2],e:b[3],th:b[4],h:b[5],v:b[6],alb:.5}}))})}
 window.LunaExpDev={pose:p=>{if(!rover)station();Object.assign(rover,p);dirty=true},station:i=>station(i)};   // test hook (headless checks): place the surface camera
 function reset(){u=0;rover=null;valley.setCrew?.([]);$('.journey').hidden=true;$('#flight17 .deck').hidden=false;$('#flight17').classList.remove('stop');dirty=true}
 $('#expGo').onclick=()=>{if(!ready){auto=!auto;$('#expGo').textContent=auto?'Pause':'Begin descent';return}play=!play;dirty=true};
@@ -149,7 +181,7 @@ function tick(now){
   if(drive&&rover){
    rover.x=clamp(rover.x+dt*16*Math.sin(rover.yaw),-11500,11500);rover.y=clamp(rover.y-dt*16*Math.cos(rover.yaw),-11500,11500);
    if(valley.skirt)[rover.x,rover.y]=valley.skirt(rover.x,rover.y);   // steer round boulders
-   $('#stop17').textContent='Valley drive';
+   $('#stop17').textContent='Valley drive';$('#lead17').hidden=$('#story17').hidden=true;
   }
   const p=rover||valley.path(u);
   valley.draw(p,play||drive||!!drag);dirty=false;speed(now,play||drive);

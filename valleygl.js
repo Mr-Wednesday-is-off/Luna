@@ -80,7 +80,7 @@ vec2 gradAt(vec2 p,float fp){vec2 g=vec2(0.0);float w=1.0,rad=max(abs(p.x),abs(p
      height, its two slopes, and brightness x sunlight, where the sunlight is marched across craters and rocks when the
      map is drawn, so a frame costs one lookup. Rocks are real 3D meshes on top (their shadows come from the maps). */
   const ROCK_P = [0.5, 0.17, 0.085, 0.05, 0.02, 0.012].map(v => +v.toFixed(4)); // chance of a rock per cell (6 S wide), by size
-  const DN = 512, DK = 4, DD = [0.025, 0.1, 0.4, 1.6], ROCK_S = [0.075, 0.15, 0.3, 0.6, 1.2, 2.4], ROCK_R = [14, 42, 100, 230, 550, 1300], NEX = 10, NPATCH = 8;
+  const DN = 512, DK = 4, DD = [0.025, 0.1, 0.4, 1.6], ROCK_S = [0.075, 0.15, 0.3, 0.6, 1.2, 2.4], ROCK_R = [14, 42, 100, 230, 550, 1300], NEX = 12, NPATCH = 8, NBIG = 8;
   const RAND = `
 uint pcg(uint v){uint s=v*747796405u+2891336453u;uint w=((s>>((s>>28u)+4u))^s)*277803737u;return (w>>22u)^w;}
 uint h3(ivec2 c,uint b){return pcg(uint(c.x)^pcg(uint(c.y)^pcg(b)));}
@@ -91,7 +91,14 @@ float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);ivec2 c=ivec2(i);f=f*f*(3.0-2.0*
 vec2 dnoise(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.0-2.0*f),du=6.0*f*(1.0-f);ivec2 c=ivec2(i);   // gradient of value noise
   float a=lat(c),b=lat(c+ivec2(1,0)),e=lat(c+ivec2(0,1)),d=lat(c+ivec2(1,1));
   return du*vec2(b-a+(a-b-e+d)*u.y,e-a+(a-b-e+d)*u.x);}
-float swept(vec2 p){return smoothstep(6.0,12.0,length(p));}   // the descent engine cleared the ground under Challenger
+uniform vec4 uOr;   // the orange soil at Shorty: centre, and the unit vector along the strip (0,0 = none)
+// position in the strip's own frame: x along it, y across it (the trench's direction)
+vec2 orQ(vec2 p){vec2 d=p-uOr.xy;return vec2(dot(d,uOr.zw),dot(d,vec2(-uOr.w,uOr.z)));}
+bool orOn(){return dot(uOr.zw,uOr.zw)>0.5;}
+float orDig(vec2 p){if(!orOn())return 0.0;vec2 q=orQ(p);q.x+=0.05*sin(q.y*7.0);   // a trench 1.5 m long and 16 cm deep: one steep wall facing the Sun, a ramp on the other side, the dug soil heaped behind the wall
+  float ends=1.0-smoothstep(0.62,0.82,abs(q.y)),e=(q.x+0.5)/0.16;
+  return ends*(-0.16*smoothstep(-0.25,-0.1,q.x)*(1.0-smoothstep(0.0,0.5,q.x))+0.06*exp(-e*e));}
+float swept(vec2 p){return smoothstep(6.0,12.0,length(p))*(orOn()?mix(0.25,1.0,smoothstep(1.8,5.0,length(p-uOr.xy))):1.0);}   // the descent engine cleared the ground under Challenger
 float clump(vec2 p){float n=0.6*vnoise(p/9.0+3.7)+0.4*vnoise(p/41.0+11.3);return 0.12+3.2*smoothstep(0.38,0.85,n);}
 float rockP(int b){return b==0?${ROCK_P[0]}:b==1?${ROCK_P[1]}:b==2?${ROCK_P[2]}:b==3?${ROCK_P[3]}:b==4?${ROCK_P[4]}:${ROCK_P[5]};}
 float dmaxAt(vec2 p){return mix(27.5,11.0,cover(4,max(abs(p.x),abs(p.y))));}   // 2.2 x the measured spacing
@@ -133,7 +140,7 @@ float modelShadowAt(vec3 p,vec3 off){float f=-1.0;
     uNac: { value: null }, uNacBox: { value: new T.Vector4(19.3906673, 21.3033847, 29.905747, 31.6578316) }, uAlbOn: { value: 0 },
     uModelSh: { value: null }, uModelMat: { value: new T.Matrix4() }, uModelShOn: { value: 0 }, uDebug: { value: 0 }, uRelief: { value: 1 },
     uFineSh: { value: null }, uFineMat: { value: new T.Matrix4() }, uFineOn: { value: 0 }, uShParm: { value: new T.Vector4(0.088, 0.0127, 0.0015, 0.0012) },
-    dT0: { value: null }, dT1: { value: null }, dT2: { value: null }, dT3: { value: null }, dC: { value: DD.map(d => new T.Vector4(0, 0, d * DN / 2, 0)) }, uGen: { value: 1 },
+    dT0: { value: null }, dT1: { value: null }, dT2: { value: null }, dT3: { value: null }, dC: { value: DD.map(d => new T.Vector4(0, 0, d * DN / 2, 0)) }, uGen: { value: 1 }, uOr: { value: new T.Vector4() },
   };
   const terrainMat = new T.ShaderMaterial({
     uniforms: terrainU,
@@ -198,6 +205,16 @@ float albedoAt(vec2 p,float fp){
   float gk=1.0-smoothstep(0.05,0.3,fp);
   if(gk>0.0)a*=1.0+gk*(0.10*(vnoise(p*7.0)-0.5)+0.07*(vnoise(p*31.0)-0.5));
   return a;}
+// The orange soil: a strip about 1 x 4 m under a thin grey skin, its colour strongest where it was dug and trodden.
+// Across the trench: grey, a 10 cm yellowish band, orange, redder at the middle, and the same again.
+vec3 orangeSoil(vec2 p,float fp){vec3 one=vec3(1.0);if(!orOn())return one;vec2 q=orQ(p);if(dot(q,q)>9.0)return one;
+  float wob=0.16*(vnoise(p*2.3)-0.5)+0.07*(vnoise(p*9.0)-0.5),y=abs(q.y)+wob*0.5,edge=length(q/vec2(2.0,0.52))+wob*1.6;
+  float qx=q.x+0.05*sin(q.y*7.0),dig=smoothstep(-0.29,-0.24,qx)*(1.0-smoothstep(0.3,0.45,qx))*(1.0-smoothstep(0.7,0.8,abs(q.y)));
+  float heap=exp(-pow((q.x+0.5)/0.18,2.0))*(1.0-smoothstep(0.5,0.75,abs(q.y)));
+  vec3 yel=vec3(1.3,1.0,0.5),org=vec3(1.32,0.74,0.3),red=vec3(1.2,0.58,0.24);
+  vec3 band=mix(mix(red,org,smoothstep(0.05,0.2,y)),yel,smoothstep(0.36,0.42,y));band=mix(band,vec3(1.12),smoothstep(0.5,0.54,y));
+  float skin=(1.0-smoothstep(0.75,1.05,edge))*(0.38+0.5*smoothstep(0.42,0.68,vnoise(p*4.1+5.0)));
+  vec3 c=mix(one,mix(org,yel,smoothstep(0.7,0.95,edge)),skin);c=mix(c,org*0.97,0.8*heap);return mix(c,band,dig);}
 float modelShadow(vec3 rel){return modelShadowAt(vec3(rel.x,rel.z,rel.y),vec3(0.0));}
 void main(){
   #include <logdepthbuf_fragment>
@@ -223,7 +240,7 @@ void main(){
   // the Sun's height above this spot's own horizon, for the faint fill light
   vec3 up=normalize(vec3(p,c));float sunUp=smoothstep(-0.02,0.05,dot(L,up));
   float alb=albedoAt(p,fp);
-  vec3 col=vec3(0.95,0.93,0.9)*alb*(f*B*ph*sh*de.w*uK+uFill*sunUp*max(dot(n,up),0.0));
+  vec3 col=vec3(0.95,0.93,0.9)*alb*orangeSoil(p,fp)*(f*B*ph*sh*de.w*uK+uFill*sunUp*max(dot(n,up),0.0));
   col+=vec3(0.0011,0.0012,0.0015);
   col=1.0-exp(-col*2.2);gl_FragColor=vec4(pow(col,vec3(1.0/2.2)),1.0);
   if(uDebug>0.5){gl_FragColor=uDebug<1.5?vec4(n*0.5+0.5,1.0):uDebug<2.5?vec4(vec3(alb*0.5),1.0):uDebug<3.5?vec4(vec3(sh*de.w),1.0):vec4(clamp(abs(g),0.0,1.0),fract(log2(fp)*0.25),1.0);}
@@ -382,7 +399,12 @@ void main(){
   function flag() {
     const P = [rod([0, 0, 0], [0, 0, 2.35], 0.035, '#d3d2ce')], w = 1.48, h = w * 13 / 21;
     for (let i = 0; i < 13; i++) { const z1 = 2.3 - i * h / 13, z0 = z1 - h / 13; P.push(quad([[0.02, 0, z0], [0.02 + w, 0, z0], [0.02 + w, 0, z1], [0.02, 0, z1]], i % 2 ? '#eeeeee' : '#a3362d')); }
-    P.push(quad([[0.021, -0.002, 2.3 - h * 7 / 13], [0.021 + w * 0.43, -0.002, 2.3 - h * 7 / 13], [0.021 + w * 0.43, -0.002, 2.3], [0.021, -0.002, 2.3]], '#1b3157'));
+const cw = w * 0.4, ch = h * 7 / 13;   // the blue corner and its 50 stars, on both sides of the cloth
+    for (const sd of [-1, 1]) {
+      P.push(quad([[0.02, sd * 0.006, 2.3 - ch], [0.02 + cw, sd * 0.006, 2.3 - ch], [0.02 + cw, sd * 0.006, 2.3], [0.02, sd * 0.006, 2.3]], '#1b3157'));
+      for (let r = 0; r < 9; r++) for (let c = r % 2; c < 11; c += 2) { const x = 0.02 + cw * (c + 1) / 12, z = 2.3 - ch * (r + 1) / 10, k = 0.017, y = sd * 0.012;
+        P.push(quad([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => { const a = n * Math.PI / 5, q = n % 2 ? k * 0.45 : k; return [x + q * Math.sin(a), y, z + q * Math.cos(a)]; }), '#eeeeee')); }
+    }
     return group(P, -5.4, -18.2);
   }
   function sep() { return group([rod([0, 0, 0], [0, 0, 1.2], 0.04, '#d3d2ce'), drum(0, 0, 0.05, 0.4, 0.35, 0.35, 4, '#dddddd', 1)], 129, -26.7); }
@@ -513,12 +535,12 @@ void main(){
   const detOK = !!(ctx.getExtension('EXT_color_buffer_float'));   // without it: measured ground, soil grain and unshadowed rocks only
   let genOn = detOK;
   const detU = Object.assign({}, terrainU, {
-    uC: { value: new T.Vector2() }, uHalfD: { value: 1 }, uD: { value: 1 }, uPatch: { value: Array.from({ length: NPATCH }, () => new T.Vector4()) }, uEx: { value: Array.from({ length: NEX }, () => new T.Vector3()) }, uCap: { value: 3.32 },
+    uC: { value: new T.Vector2() }, uHalfD: { value: 1 }, uD: { value: 1 }, uPatch: { value: Array.from({ length: NPATCH }, () => new T.Vector4()) }, uEx: { value: Array.from({ length: NEX }, () => new T.Vector3()) }, uCap: { value: 3.32 }, uBig: { value: Array.from({ length: NBIG }, () => new T.Vector4()) }, uBig2: { value: Array.from({ length: NBIG }, () => new T.Vector4()) },
     tA: { value: null }, tB: { value: null }, uB: { value: new T.Vector3() } });
   const detVS = 'out vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}';
   const detBake = new T.ShaderMaterial({ uniforms: detU, vertexShader: detVS, depthTest: false, depthWrite: false, fragmentShader: `${LEVELS}
 ${RAND}
-uniform vec2 uC;uniform float uHalfD,uD,uCap;uniform vec4 uPatch[${NPATCH}];uniform vec3 uEx[${NEX}];in vec2 vUv;
+uniform vec2 uC;uniform float uHalfD,uD,uCap;uniform vec4 uPatch[${NPATCH}];uniform vec3 uEx[${NEX}];uniform vec4 uBig[${NBIG}],uBig2[${NBIG}];in vec2 vUv;
 struct Cr{vec2 c;float R;float a;float t;float ph;};
 void main(){
   vec2 p=uC+(vUv-0.5)*2.0*uHalfD;float Dmax=dmaxAt(p),Dmin=3.0*uD,hp=0.0,al=1.0,coverT=1e9,coverW=0.0;
@@ -537,7 +559,7 @@ void main(){
       hp+=amp*mix(hd,hf,smoothstep(0.15,0.7,f));al*=1.0+amp*0.45*f*f*(1.0-smoothstep(0.8,2.3,rho));
       float wIn=amp*(1.0-smoothstep(0.85,1.6,rho));if(wIn>0.3&&k.t<coverT){coverT=k.t;coverW=wIn;}}}
   for(int o=0;o<6;o++){float lam=0.25*exp2(float(o)*1.5);if(lam>0.5*Dmax)break;if(lam<4.0*uD)continue;hp+=(vnoise(p/lam+float(o)*17.3)-0.5)*0.03*lam;}
-  float kp=swept(p);hp*=kp;al=mix(1.0,al,kp);
+  float kp=swept(p);hp=hp*kp+(uD<0.2?orDig(p):0.0);al=mix(1.0,al,kp);
   float top=0.0;   // the rocks' tops, for their shadows (the rocks themselves are meshes)
   for(int rb=0;rb<6;rb++){float S=0.075*exp2(float(rb));if(S<2.0*uD)continue;float C=6.0*S;ivec2 gi=ivec2(floor(p/C));
     for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ivec2 c=gi+ivec2(i,j);uint s=h3(c,uint(rb)*104729u+911u);float e0=u01(s),cx=u01(s),cy=u01(s);
@@ -547,6 +569,8 @@ void main(){
       float a=0.5*S*exp2(u01(s)),e=0.6+0.4*u01(s),th=u01(s)*3.1416,H=a*(0.55+0.5*u01(s));bool out_=false;
       for(int q=0;q<${NEX};q++)if(uEx[q].z>0.0&&length(ctr-uEx[q].xy)<uEx[q].z+2.0*a)out_=true;if(out_)continue;
       vec2 d=p-ctr;d=vec2(cos(th)*d.x+sin(th)*d.y,-sin(th)*d.x+cos(th)*d.y);vec2 q=d/vec2(a,a*e);float kk=1.0-dot(q,q);if(kk>0.0)top=max(top,H*min(1.0,1.25*sqrt(kk)));}}
+  for(int i=0;i<${NBIG};i++){vec4 g=uBig[i];if(g.z<=0.0)continue;vec2 d=p-g.xy;if(dot(d,d)>g.z*g.z)continue;   // the named boulders
+    float th=uBig2[i].x;d=vec2(cos(th)*d.x+sin(th)*d.y,-sin(th)*d.x+cos(th)*d.y);vec2 q=d/vec2(g.z,g.z*g.w);float kk=1.0-dot(q,q);if(kk>0.0)top=max(top,uBig2[i].y*min(1.0,1.25*sqrt(kk)));}
   gl_FragColor=vec4(hp,hp+top,al,1.0);}` });
   // second pass: slopes, and the sunlight marched across this map and then the next coarser one
   const detSlope = new T.ShaderMaterial({ uniforms: detU, vertexShader: detVS, depthTest: false, depthWrite: false, fragmentShader: `${LEVELS}
@@ -567,7 +591,7 @@ void main(){ivec2 q=ivec2(vUv*${DN}.0),m=ivec2(${DN - 1});vec4 c=texelFetch(tA,q
     const A = new T.WebGLRenderTarget(DN, DN, o), out = new T.WebGLRenderTarget(DN, DN, Object.assign({}, o, { type: T.HalfFloatType, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, generateMipmaps: true, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) }));
     det.push({ A, out, x: 0, y: 0, half: DD[k] * DN / 2, ok: false }); terrainU['dT' + k].value = out.texture;
   }
-  let patches = [], excl = [];
+  let patches = [], excl = [], orange = null, blocks = [];
   function detStale() { det.forEach(d => { d.ok = false; }); }
   // keep the maps round (cx, cy), the ground in front of the camera; one map a frame while moving, all of them otherwise
   function detStep(cx, cy, all) {
@@ -617,7 +641,10 @@ void main(){ivec2 q=ivec2(vUv*${DN}.0),m=ivec2(${DN - 1});vec4 c=texelFetch(tA,q
       }
     }
     for (let o = 0; o < 6; o++) { const lam = 0.25 * 2 ** (o * 1.5); if (lam > 0.5 * Dmax) break; hp += (vnoiseJ(x / lam + o * 17.3, y / lam + o * 17.3) - 0.5) * 0.03 * lam; }
-    return hp * sst(6, 12, Math.hypot(x, y));
+    const o = orange, k = o ? 0.25 + 0.75 * sst(1.8, 5, Math.hypot(x - o.x, y - o.y)) : 1; let dig = 0;
+    if (o && k < 1) { const u = Math.cos(o.a), v = Math.sin(o.a), dx = x - o.x, dy = y - o.y, qy = -dx * v + dy * u, qx = dx * u + dy * v + 0.05 * Math.sin(qy * 7);
+      dig = (1 - sst(0.62, 0.82, Math.abs(qy))) * (-0.16 * sst(-0.25, -0.1, qx) * (1 - sst(0, 0.5, qx)) + 0.06 * Math.exp(-(((qx + 0.5) / 0.16) ** 2))); }
+    return hp * sst(6, 12, Math.hypot(x, y)) * k + dig;
   }
   const groundAt = (x, y) => cpu.sample(x, y, NL - 1) + genHeight(x, y);
 
@@ -702,6 +729,7 @@ void main(){
       if (excl.some(q => Math.hypot(x - q[0], y - q[1]) < q[2] + 2 * a)) continue;
       out.push(x, y, a, e, th, H, u01(), u01());
     } }
+    if (rb === 5) for (const b of blocks) if ((b.x - cx) ** 2 + (b.y - cy) ** 2 < R2 * R2) out.push(b.x, b.y, b.a, b.e, b.th, b.h, b.v, b.alb);
     return out;
   }
   let rockCount = 0, rockTris = 0;
@@ -724,10 +752,16 @@ void main(){
   }
   // rockier ground round some stops: [{x, y, r, m}] in plane metres, m = how many times more rocks at the centre
   function setPatches(l) { patches = l.slice(0, NPATCH); detU.uPatch.value.forEach((v, i) => { const q = patches[i]; q ? v.set(q.x, q.y, q.r, q.m) : v.set(0, 0, 0, 0); }); detU.uCap.value = 3.32 * (1 + Math.max(0, ...patches.map(q => q.m)) * 1.3); groundChanged(); }
+  // things the crew recorded at particular spots: the orange soil {x, y, a: direction of the strip} and named boulders
+  // [{x, y, a: half width, e: narrowness, th: turn, h: height, v: shape 0-1, alb}]
+  function setFeatures(f) {
+    orange = f.orange || null; blocks = (f.blocks || []).slice(0, NBIG); terrainU.uOr.value.set(...(orange ? [orange.x, orange.y, Math.cos(orange.a), Math.sin(orange.a)] : [0, 0, 0, 0]));
+    blocks.forEach((b, i) => { detU.uBig.value[i].set(b.x, b.y, b.a, b.e); detU.uBig2.value[i].set(b.th, b.h, 0, 0); }); setClear(stopCam);
+  }
   // no rocks under the equipment, the crew or the camera's own spot at a stop
   function setClear(cam) {
     excl = [[0, 0, 5.4], [...modelList[1].userData.at, 2.4], [...modelList[2].userData.at, 1.6], [...modelList[3].userData.at, 0.8], [...modelList[4].userData.at, 1.2]];
-    crew.forEach(m => { if (m.userData.want) excl.push([...m.userData.at, 0.7]); }); if (cam) excl.push([cam.x, cam.y, 2.2]);
+    crew.forEach(m => { if (m.userData.want) excl.push([...m.userData.at, 0.7]); }); if (cam) excl.push([cam.x, cam.y, 2.2]); if (orange) excl.push([orange.x, orange.y, 2.1]);
     detU.uEx.value.forEach((v, i) => excl[i] ? v.set(...excl[i]) : v.set(0, 0, 0)); groundChanged();
   }
   function groundChanged() { detStale(); rockBand.forEach(b => { b.x = 1e9; }); }
@@ -904,7 +938,7 @@ void main(){
     if (p.pitch - camera.fov * Math.PI / 360 < -Math.PI / 2 + 0.05) full = true;
     if (full) { azMin = -Math.PI; azMax = Math.PI; } else { azMin -= 0.06; azMax += 0.06; }
     const clearance = Math.max(p.alt, 0.3);
-    const rMin = full || dep > 1.5 ? Math.max(0.02, clearance * 0.02) : Math.max(0.02, 0.4 * clearance / Math.tan(Math.max(dep, 0.02)));
+    const rMin = full || dep > 1.5 ? Math.max(0.02, clearance * 0.02) : Math.max(0.02, 0.4 * clearance / Math.tan(Math.max(dep, p.alt < 12 ? 0.55 : 0.02)));   // on foot, ground rising ahead shows nearer than flat ground would
     const rMax = Math.min(1.43e6, Math.sqrt(2 * R * (p.alt + 7100)) * 1.37);
     terrainU.uAz.value.set(azMin, azMax); terrainU.uR.value.set(Math.min(rMin, rMax * 0.5), rMax);
     const m = fan(q[0], q[1]);
@@ -938,7 +972,7 @@ void main(){
         half = 1.6 + Math.max(...here.map(m => Math.hypot(m.position.x - mid.x, m.position.z - mid.z))); range = half + 2;
       }
       if (mid) {
-        fineLM.position.copy(lm.position); fineLM.quaternion.copy(lm.quaternion);
+        fineLM.visible = lm.visible; fineLM.position.copy(lm.position); fineLM.quaternion.copy(lm.quaternion);
         fineCrew.forEach((s, i) => { s.visible = crew[i].visible; s.position.copy(crew[i].position); s.quaternion.copy(crew[i].quaternion); });
         terrainU.uFineMat.value.copy(shadowPass(fineRT, fineCam, fineScene, mid, half, range, sunT));
         terrainU.uFineSh.value = fineRT.depthTexture; terrainU.uFineOn.value = 1;
@@ -1002,6 +1036,6 @@ void main(){
   });
   return {
     get kind() { return mode; }, canvas, load, draw, path: cpu.path, sample: cpu.sample, get layers() { return cpu.layers; },
-    get lights() { return mode === 'gpu' ? LIGHTS : null; }, get lander() { return mode === 'gpu' ? lmState : 'simple'; }, skirt, get stats() { return mode === 'gpu' ? { quality, rocks: rockCount } : null; }, ground: (x, y) => mode === 'gpu' && ready ? groundAt(x, y) : null, setCrew: (list, cam) => { if (mode === 'gpu') setCrew(list, cam); }, setPatches: l => { if (mode === 'gpu') setPatches(l); }, get light() { return light; }, setLight, setRelief: k => { terrainU.uRelief.value = k; }, get baking() { return bakeQueue.length > 0; },
+    get lights() { return mode === 'gpu' ? LIGHTS : null; }, get lander() { return mode === 'gpu' ? lmState : 'simple'; }, skirt, get stats() { return mode === 'gpu' ? { quality, rocks: rockCount } : null; }, ground: (x, y) => mode === 'gpu' && ready ? groundAt(x, y) : null, setCrew: (list, cam) => { if (mode === 'gpu') setCrew(list, cam); }, setPatches: l => { if (mode === 'gpu') setPatches(l); }, setFeatures: f => { if (mode === 'gpu') setFeatures(f); }, get light() { return light; }, setLight, setRelief: k => { terrainU.uRelief.value = k; }, get baking() { return bakeQueue.length > 0; },
   };
 }
