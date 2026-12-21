@@ -29,6 +29,8 @@ const stops=[
  ['Flag',20.19151,30.77149,'The crew raised the flag a short walk north of the lunar module.','140-21366']
 ];
 const routes=[[0,1,0],[0,2,3,4,5,0],[0,6,7,8,9,0],[0,10,11,12,13]];
+// Rockier ground round some stops, going by what the crew met there (see the stories above): [stop, radius m, extra rocks]
+const ROCKY=[[2,160,2],[4,110,.6],[5,130,4],[6,190,2.5],[7,150,1.5],[8,120,.5],[9,110,2.5]];
 const lat0=stops[0][1],lon0=stops[0][2],sx=R*D*Math.cos(lat0*D),sy=R*D;
 function xy(lat,lon){const a=lat*D,l=(lon-lon0)*D,b=lat0*D;return [R*Math.cos(a)*Math.sin(l),R*(Math.sin(b)*Math.cos(a)*Math.cos(l)-Math.cos(b)*Math.sin(a))]}
 function ll(x,y){let z=Math.sqrt(Math.max(0,R*R-x*x-y*y)),b=lat0*D;return [Math.asin((z*Math.sin(b)-y*Math.cos(b))/R)/D,lon0+Math.atan2(x,z*Math.cos(b)+y*Math.sin(b))/D]}
@@ -73,10 +75,17 @@ addEventListener('keydown',e=>{
  if(pane.hidden)return;
  e.stopImmediatePropagation();
  if(e.key==='Escape'){e.preventDefault();close()}
+ if(e.code==='KeyD'&&e.shiftKey)speedOn=!speedOn,$('#speed17').hidden=!speedOn;   // speed readout
  if(e.code==='Space'&&current==='flight17'&&!rover&&e.target===document.body){e.preventDefault();$('#expGo').click()}
 },true);
 document.addEventListener('visibilitychange',()=>{last=0;drive=false});
 const duration=44;
+let speedOn=/[?&]debug=1\b/.test(location.search),pace=0,lastMove=0;
+{const d=document.createElement('div');d.id='speed17';d.hidden=!speedOn;d.style.cssText='position:absolute;left:50%;bottom:10px;transform:translateX(-50%);font:12px/1.4 ui-monospace,monospace;color:#cfe6ff;background:#000a;padding:3px 8px;border-radius:6px;pointer-events:none;z-index:5';d.textContent='Fly or drive to measure speed';$('#flight17').append(d)}
+function speed(now,moving){
+ if(moving&&lastMove){const dt=now-lastMove;pace=pace?pace+(dt-pace)*.06:dt}lastMove=moving?now:0;if(!speedOn||!pace)return;
+ const s=valley.stats;$('#speed17').textContent=Math.round(1000/pace)+' frames per second'+(s?' · detail '+(s.quality+1)+' of 3 · '+s.rocks.toLocaleString('en-US')+' rocks':' · simple renderer');
+}
 // The crew at each stop (3D renderer only; illustrative figures and poses). At the geology stops Schmitt works a few
 // metres ahead and Cernan stands farther off; at the equipment stops one of them stands beside it (the other is taking
 // the picture); at Challenger they are at the foot of the ladder and by the equipment bay. The renderer hides them in
@@ -92,11 +101,11 @@ function crewFor(i,r){
 }
 function crewUpdate(){
  const g=!!valley.lights,nasa=valley.lander==='nasa',landing=g&&atStop===0&&valley.light.id==='landing';
- valley.setCrew?.(crewFor(atStop,stopCam));
+ valley.setCrew?.(crewFor(atStop,stopCam),stopCam);
  // kept to four short lines: the stop card scrolls beyond that
  $('#gearNote').textContent=!g?'Illustrative equipment and ground detail below 5 m. The rover shows the final parking location.'
   :(landing?'No one is outside yet: choose a moonwalk under Sunlight to see the crew. ':'')+(nasa?'Lander: NASA\'s model at true size. ':'')
-  +(landing?'Other equipment':'The astronauts, '+(nasa?'other ':'')+'equipment')+' and ground detail under 5 m are illustrative'+(landing?'.':'; the rover is where it was finally parked.');
+  +(landing?'Other equipment':'The astronauts'+(nasa?', other':',')+' equipment')+', rocks and small craters are illustrative'+(landing?'.':'; the rover is where it was finally parked.');
 }
 function station(i=0){
  play=auto=false;u=1;const [name,lat,lon]=stops[i],[x,y]=xy(lat,lon);
@@ -104,9 +113,12 @@ function station(i=0){
  // at the lander: stand 16 m to the southwest, where the ladder (on the west leg, as Challenger's was) and the sunlit side both show
  // equipment: stand 10 m east, looking west; the flag's cloth runs east-west, so look at it from the south instead
  rover=i===13?{x:x+.75,y:y+9,alt:1.7,yaw:0,pitch:.06}:i?{x:gear?x+10:x,y,alt:1.7,yaw:gear?Math.PI*1.5:Math.atan2(-x,y),pitch:.045}:{x:-12,y:y+10,alt:1.7,yaw:Math.atan2(12,10),pitch:.06};
+ // look at the crew: on a slope they stand higher or lower than the camera
+ if(i&&i<10&&valley.ground){const c=crewFor(i,rover)[1],g=valley.ground(c.x,c.y),e=valley.ground(x,y);if(g!=null)rover.pitch=clamp((g-e-.7)/Math.hypot(c.x-x,c.y-y)+.13,-.3,.3)}
  atStop=i;stopCam={...rover};crewUpdate();
  $('#stop17').textContent=name;$('.journey').hidden=false;$('#flight17 .deck').hidden=true;$('#flight17').classList.add('stop');dirty=true;
 }
+valley.setPatches?.(ROCKY.map(([i,r,m])=>{const [x,y]=xy(stops[i][1],stops[i][2]);return{x,y,r,m}}));
 window.LunaExpDev={pose:p=>{if(!rover)station();Object.assign(rover,p);dirty=true},station:i=>station(i)};   // test hook (headless checks): place the surface camera
 function reset(){u=0;rover=null;valley.setCrew?.([]);$('.journey').hidden=true;$('#flight17 .deck').hidden=false;$('#flight17').classList.remove('stop');dirty=true}
 $('#expGo').onclick=()=>{if(!ready){auto=!auto;$('#expGo').textContent=auto?'Pause':'Begin descent';return}play=!play;dirty=true};
@@ -136,10 +148,11 @@ function tick(now){
   if(play){u+=dt/duration;if(u>=1)station()}
   if(drive&&rover){
    rover.x=clamp(rover.x+dt*16*Math.sin(rover.yaw),-11500,11500);rover.y=clamp(rover.y-dt*16*Math.cos(rover.yaw),-11500,11500);
+   if(valley.skirt)[rover.x,rover.y]=valley.skirt(rover.x,rover.y);   // steer round boulders
    $('#stop17').textContent='Valley drive';
   }
   const p=rover||valley.path(u);
-  valley.draw(p,play||drive||!!drag);dirty=false;
+  valley.draw(p,play||drive||!!drag);dirty=false;speed(now,play||drive);
   $('#alt17').textContent=rover?distance(Math.hypot(p.x,p.y)):distance(p.alt);
   $('#leg17').textContent=rover?'From Challenger':'Above terrain';
   if(rover){$('#loc17').textContent=coords(...ll(p.x,p.y))+' · '+Math.round((p.yaw/D%360+360)%360)+'°'}
