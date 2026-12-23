@@ -196,7 +196,7 @@
     },
     "Mare Moscoviense": {
       "more": [
-        "The 'Sea of Moscow' is one of only a few maria on the far side, which has very little lava overall. The crust here is among the thinnest on the far side, so magma could break through, while most of the far side has crust tens of kilometres thicker than the near side.",
+        "The 'Sea of Moscow' is one of only a few maria on the far side, which has very little lava overall. The crust here is among the thinnest on the far side, so magma could break through, while most of the far side has crust about 20 km thicker than the near side.",
         "Luna 3 photographed it in October 1959 in the first-ever images of the far side, which is why it carries a Russian name."
       ],
       "links": [{"label": "Mare Moscoviense, Wikipedia", "url": "https://en.wikipedia.org/wiki/Special:Search?search=Mare%20Moscoviense"}],
@@ -257,11 +257,13 @@
       "title": "Why the two sides look so different",
       "body": [
         "It's a common surprise: the far side actually has more craters on view, not fewer. The near side looks smoother because about a third of it is covered by dark lava plains (the maria), which flooded old basins and buried the craters inside them. Only about 1–2% of the far side has lava.",
-        "The main reason is crust thickness. The far-side crust is tens of kilometres thicker on average, so magma rising from below rarely reached the surface. The near side also has a concentration of heat-producing radioactive elements (KREEP) under Oceanus Procellarum, which kept its interior hotter for longer.",
-        "Why the crust ended up lopsided is still debated. Ideas include the hot young Earth heating the near side as the crust formed, a slow collision with a second small moon, and the South Pole–Aitken impact pushing material to the near side. Chang'e 6's far-side samples are helping test them.",
+        "The main reason is crust thickness. The far-side crust is about 50–60 km thick, against 30–40 km on the near side, so magma rising from below rarely reached the surface. The near side also has a concentration of heat-producing radioactive elements (KREEP) under Oceanus Procellarum, which kept its interior hotter for longer.",
+        "Why the crust ended up lopsided is still debated, and there are four main ideas. The young Earth, still glowing from the collision that made the Moon, may have kept the near side hot while the far side cooled and grew its crust first. Earth's tides may have warmed and stirred the two halves unevenly. A slow crash with a second, smaller moon may have plastered extra rock onto the far side. Or heat from the South Pole–Aitken impact may have driven the KREEP to the near side, although that wouldn't explain the thicker crust.",
+        "The best new clue comes from Chang'e 6. Its far-side lava came from rock about 100 °C cooler than the sources of near-side lavas. That shows the two halves really do differ deep down, but not which idea is right. More samples, especially from the far side and the south pole, could help decide.",
         "One misconception worth clearing up: Earth doesn't shield the near side from impacts. Earth is a tiny target in the Moon's sky, and both sides were hit about equally."
       ],
-      "show": [{"label": "Look at the far side", "go": "far"}, {"label": "Look at the near side", "go": "near"}, {"label": "A rare far-side sea: Mare Moscoviense", "feat": "Mare Moscoviense"}]
+      "show": [{"label": "See the four ideas in a cutaway", "faces": "glow"}, {"label": "Look at the far side", "go": "far"}, {"label": "Look at the near side", "go": "near"}, {"label": "A rare far-side sea: Mare Moscoviense", "feat": "Mare Moscoviense"}],
+      "links": [{"label": "Roy et al. 2014: a glowing Earth", "url": "https://arxiv.org/abs/1406.2020"}, {"label": "Zhao et al. 2025: tides (preprint)", "url": "https://arxiv.org/abs/2511.19946"}, {"label": "Jutzi & Asphaug 2011: a second moon", "url": "https://ui.adsabs.harvard.edu/abs/2011Natur.476...69J/abstract"}, {"label": "Jones et al. 2022: the South Pole–Aitken impact", "url": "https://doi.org/10.1126/sciadv.abm8475"}, {"label": "He et al. 2025: a cooler far side", "url": "https://doi.org/10.1038/s41561-025-01815-z"}]
     },
     {
       "id": "basins",

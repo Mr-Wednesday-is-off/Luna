@@ -1019,6 +1019,7 @@ function deepUI() {
 }
 
 /* ---------------- readouts ---------------- */
+const FACES_BTN = `<button class="btn" id="iFaces" style="display:block;margin-top:8px">Why does the Moon have two faces? →</button>`;   // opens twofaces.js, an illustration that feeds nothing back
 function speedUI() {
   const row = $('#iSpeedRow'); if (!row) return; const on = !!(S.acc && S.moonState === 'run' && !S.replay) || deepOn(); row.hidden = !on; if (!on) return;
   if (deepOn()) { const sp = S.speed === 'fast' ? 8 : (+S.speed || 1), left = (LunaDeep.TOTAL - S.deep.p) / sp;
@@ -1073,13 +1074,14 @@ function updUI() {
           : `<b>Feeding the Moon.</b> The disk has spread back to the Roche limit. Material that crosses it clumps into moonlets, which ride the disk's resonances out to the Moon and are either swallowed or flung back into the disk.`; }
   }
   if (ci && ci.ph.mf > 0 && (ci.end || ci.yr >= ci.ph.t99 / LI.YR) && !S.ens)
-    status += ` <br><b>What happens next.</b> The Moon keeps spiralling outward, pushed by the tides it raises on Earth, while Earth's day lengthens from a few hours toward 24. Today it's 60 Earth radii away and still leaving at 3.8 cm a year, but it will never escape: the drift stops when Earth's day has slowed to match the month. <button class="btn" id="iDrift" style="margin-top:6px">Watch it drift out to today →</button>`;
+    status += ` <br><b>What happens next.</b> The Moon keeps spiralling outward, pushed by the tides it raises on Earth, while Earth's day lengthens from a few hours toward 24. Today it's 60 Earth radii away and still leaving at 3.8 cm a year, but it will never escape: the drift stops when Earth's day has slowed to match the month. <button class="btn" id="iDrift" style="margin-top:6px">Watch it drift out to today →</button> ${FACES_BTN}`;
   const di = deepUI();
   if (di && !S.ens) status = di.done
     ? `<b>Everything has settled.</b> 4.5 billion years after the impact the Moon is ${fmt(Math.round(di.a * 6371 / 100) * 100)} km away and still drifting out by about 3.8 cm a year, and a day lasts ${fmt(di.dayH, 1)} hours. The scene keeps running: drag to look around, scroll or pinch to zoom out and see the Moon's whole orbit. <button class="btn" id="iDrift" style="margin-top:8px;width:100%">Watch the Moon's drift in the Orbit chapter →</button>`
-    : `<b>${di.e[0]}.</b> ${di.e[6]}` + (LunaDeep.isReady() ? '' : ' <i>(loading maps…)</i>');
+    : `<b>${di.e[0]}.</b> ${di.e[6]}` + (di.i === 0 ? ` ${FACES_BTN}` : '') + (LunaDeep.isReady() ? '' : ' <i>(loading maps…)</i>');
   if (S.ens) status = `Error-bar check, repeat ${S.ens.i + 1} of ${S.ens.seeds.length}: ${run === 'building' || run === 'relax' ? 'settling the planets' : h < 0 ? 'approaching' : `${fmt(h, 1)} of ${S.tEnd} hours`}…${S.paused ? ' Paused.' : ''}`;
   if ($('#iStatus').dataset.h !== status) { $('#iStatus').innerHTML = status; $('#iStatus').dataset.h = status;
+    const fb = $('#iFaces'); if (fb) fb.onclick = () => window.openFaces && window.openFaces('glow');
     const dr = $('#iDrift'); if (dr) dr.onclick = async () => { if (window.setChapter) { await window.setChapter('orbit', 'drift'); if (window.LunaOrbit && LunaOrbit.playDrift) LunaOrbit.playDrift(); } }; }
   if (di) { const mr = [], k = LunaDeep.params(di.T); const tm = (a, v) => mr.push(`<span>${a}</span><span>${v}</span>`);
     tm('When', di.done ? 'today' : di.ago); tm('Since the impact', di.done ? '4.5 billion years' : di.since.replace(' after the impact', ''));
@@ -1360,6 +1362,7 @@ function frame(now) {
   if (!active) return;
   raf = requestAnimationFrame(frame);
   const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now;
+  if (window.LunaFaces && LunaFaces.isOpen) { S.lastSync += dt * 1000; return; } // the "two faces" cutaway covers the screen: hold still
   if (sim && sim.ready && (S.run === 'run' || S.run === 'relax') && !S.paused) {
     if (S.replay) leaveReplay();
     // pacing: simulated time is never shown faster than paceCap() hours per real second. When the physics needs tiny

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Luna — Lunar Atlas Lab</title>
+<meta name="claude:search" content="Luna is an interactive Moon lab: a 3D lunar globe and atlas built from NASA map data. Explore craters, seas and landing sites, stand on the surface, see eclipses, fly over the Apollo 17 valley, simulate the giant impact that formed the Moon, and compare ideas for why it has two different faces. Dark, full-screen space view. Moon map, Moon simulator, lunar atlas.">
 <link rel="artifact-thumbnail" href="thumb.jpg">
 <meta property="og:title" content="Luna — Lunar Atlas Lab"><meta property="og:description" content="An interactive Moon lab built on real NASA data: the Moon's birth, its orbit, and what you'd see standing on it.">
 <meta property="og:image" content="https://mr-wednesday-is-off.github.io/Luna/thumb.jpg"><meta property="og:image:alt" content="Artist's impression of the young, molten Earth inside its glowing debris ring, with a young moonlet"><meta name="twitter:card" content="summary_large_image">
@@ -1220,6 +1221,7 @@ function learnHTML(name){const L=LEARN&&LEARN.features[name];if(!L)return '';
 function wireShow(root){root.querySelectorAll('[data-show]').forEach(b=>b.onclick=()=>showAct(JSON.parse(b.dataset.show)))}
 function showAct(s){
   if(s.topic)return openTopic(s.topic);
+  if(s.faces)return openFaces(s.faces);
   if(innerWidth<760&&!$('#dock').classList.contains('min'))expandDock(false);
   if(s.chapter)return setChapter(s.chapter,s.tab);
   if(s.site){const t=SITES.find(x=>x.name===s.site);if(t)select({...t,isSite:true})}
@@ -1387,7 +1389,7 @@ function aboutHTML(){setTimeout(appBox,0);return `<h2>The Moon, by the numbers</
 <li><b>Baked dry.</b> Moon rocks are short of easily evaporated elements, and their zinc and potassium are skewed toward heavier isotopes, the fingerprint of material that was once extremely hot and partly vaporised.</li>
 <li><b>A magma ocean.</b> The bright highlands are anorthosite, a rock of light feldspar crystals that floated to the top of a global ocean of molten rock. Only a fast, energetic formation melts a whole moon.</li></ul>
 <p class="note">The open question isn't <em>whether</em> a giant impact made the Moon but how. Debris disk over months to a century, or an intact moon flung into orbit within hours? That's Phase 3 of this lab.</p></details>
-<details><summary>Near side vs far side</summary><p>The side facing Earth is about one-third dark maria; the far side is almost all bright, cratered highland. The far-side crust is much thicker, so magma rarely reached the surface. Why it's lopsided is still debated: heat from the young, glowing Earth, a second small moon splatting onto the far side, and the after-effects of the South Pole–Aitken impact have all been proposed.</p>
+<details><summary>Near side vs far side</summary><p>The side facing Earth is about one-third dark maria; the far side is almost all bright, cratered highland. The far-side crust is much thicker, so magma rarely reached the surface. Why it's lopsided is still debated: heat from the young, glowing Earth, Earth's tides, a second small moon splatting onto the far side, and the after-effects of the South Pole–Aitken impact have all been proposed. The Learn tab compares them.</p>
 <p>The far side isn't the "dark side". It gets the same sunlight; at new Moon it's in full day.</p></details>
 <details><summary>Why it looks so bright</summary><p>It doesn't reflect well: about 12% of sunlight, similar to old asphalt. It looks brilliant because it sits against black sky and our eyes adapt. And its soil is a jumble of grains and pores: when the Sun is directly behind you, every grain hides its own shadow, so the full Moon is roughly ten times brighter than a half Moon, not twice. The Sunlight tab shows this live.</p></details>
 <details><summary>How it keeps from falling (explore it in the Orbit chapter)</summary><p>Douglas Adams' trick for flying, throwing yourself at the ground and missing, is exactly what an orbit is. The Moon falls toward Earth about 1.4 mm every second, while moving sideways fast enough that the ground curves away. But the sword isn't dropping: tides are pushing the Moon outward 3.8 cm a year. The real catch is that total solar eclipses, which need the Moon to just cover the Sun, are a temporary coincidence on geological timescales.</p></details>
@@ -1490,6 +1492,9 @@ async function setChapter(c,tab){
   else{ATLAS_EL.forEach(q=>{const e=$(q);if(e)e.style.display=''});resize();S.dirty=true;try{history.replaceState(null,'','#atlas')}catch(e){}}
 }
 $$('#chap button').forEach(b=>b.onclick=()=>setChapter(b.dataset.v));
+// "Why two faces?" cutaway (twofaces.js, loaded on demand). The atlas and Origin hold still while it's open.
+async function openFaces(idea){try{if(!window.LunaFaces)await loadScript('twofaces.js');window.LunaFaces.open(idea)}catch(e){console.error(e);toast('Could not load the cutaway. Check your connection and try again.')}}
+window.openFaces=openFaces;
 window.setChapter=setChapter; // used by Origin's "watch it drift" button
 
 /* ---------- surface observer (observer.js, loaded on demand) ---------- */
@@ -1717,7 +1722,7 @@ addEventListener('resize',resize);
 let lastT=performance.now(),camMoved=0;
 function frame(now){
   const dt=Math.max(0,Math.min(now-lastT,100));lastT=now;
-  if(S.chapter!=='atlas'||S.obs||S.expedition){requestAnimationFrame(frame);return}
+  if(S.chapter!=='atlas'||S.obs||S.expedition||(window.LunaFaces&&window.LunaFaces.isOpen)){requestAnimationFrame(frame);return}
   if(fly)stepFly(now);
   if(DESC)stepDescent(now);
   if(spin&&!ptrs.size)stepSpin(dt);
